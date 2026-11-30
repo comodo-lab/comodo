@@ -165,8 +165,11 @@ When an experiment is started (`controller/command/start`), the instrument store
 The instrument will continue to take measurements and set setpoints.
 When an experiment ends or is stopped (`controller/event/end` or `controller/command/stop`), the instrument goes back to its default setpoints,
 clears the experiment id, and the status is set back to `awaiting_experiment`.
+While running, the experiment can be paused (`controller/command/pause`), and the status is set to `paused`:
+the instrument holds its setpoints, but still accepts new ones (e.g. for manual control), until it is resumed (`controller/command/resume`),
+ended, stopped or reset.
 
-At any point, if the instrument cannot take a measurement (the measurement is `None`) or set a setpoint (`go_to_setpoint` raises an exception, or the setpoint is outside the variable's range in `VARIABLE_RANGES`), the status is set to `error`. The instrument will nonetheless continue to try to take measurements and set setpoints, and if it succeeds, the status will be set back to `awaiting_experiment` or `running`, depending on whether an experiment is running or not.
+At any point, if the instrument cannot take a measurement (the measurement is `None`) or set a setpoint (`go_to_setpoint` raises an exception, or the setpoint is outside the variable's range in `VARIABLE_RANGES`), the status is set to `error`. The instrument will nonetheless continue to try to take measurements and set setpoints, and if it succeeds, the status will be set back to `awaiting_experiment`, `paused` or `running`, depending on whether an experiment is running (and paused) or not.
 
 The measurement and heartbeat ticks, and the watchdog, will continue to run indefinitely, unless an unexpected error occurs.
 Failing to publish a message (e.g. if the broker can't be reached) is not one: it is only logged, so the instrument keeps running, and can safe stop, while offline.
@@ -220,6 +223,7 @@ The status of an instrument can only be one of the following:
 - `initialising`: The instrument is being initialised, and is not yet ready to take measurements or set setpoints.
 - `awaiting_experiment`: The instrument is taking measurements and ready to set setpoints, but is waiting for an experiment to be started.
 - `running`: The instrument is taking measurements and setting setpoints as expected.
+- `paused`: The experiment is paused: the instrument holds its setpoints, but still accepts new ones.
 - `error`: The instrument is unable to take measurements and/or set setpoints.
 - `safe_stop`: The controller hasn't been heard from in time, so the instrument went to its safe stop setpoints (see [safe stop](#safe-stop)).
 
@@ -231,6 +235,7 @@ stateDiagram-v2
     state continue <<join>>
     state "awaiting_experiment" as waiting
     state "running" as running
+    state "paused" as paused
     state "error" as error
     state "safe_stop" as safe_stop
 
@@ -241,7 +246,12 @@ stateDiagram-v2
     waiting --> error: cannot measure or set setpoint
     running --> waiting: experiment stopped
     running --> error: cannot measure or set setpoint
+    running --> paused: experiment paused
+    paused --> running: experiment resumed
+    paused --> waiting: experiment stopped
+    paused --> error: cannot measure or set setpoint
     error --> running: recovered, has experiment
+    error --> paused: recovered, has paused experiment
     error --> waiting: recovered, no experiment
 
     safe_stop --> continue: reset

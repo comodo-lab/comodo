@@ -220,6 +220,38 @@ channels:
             experiment_id:
               type: string
 
+  controllerCommandPause:
+    address: controller/command/pause
+    messages:
+      pauseCommand:
+        payload:
+          type: object
+          additionalProperties: false
+          required:
+            - experiment_id
+            - source
+          properties:
+            experiment_id:
+              type: string
+            source:
+              type: string
+
+  controllerCommandResume:
+    address: controller/command/resume
+    messages:
+      resumeCommand:
+        payload:
+          type: object
+          additionalProperties: false
+          required:
+            - experiment_id
+            - source
+          properties:
+            experiment_id:
+              type: string
+            source:
+              type: string
+
   controllerCommandReset:
     address: controller/command/reset
     messages:
@@ -597,6 +629,7 @@ channels:
                     - initialising
                     - awaiting_experiment
                     - running
+                    - paused
                     - error
                     - safe_stop
                 measurements:
