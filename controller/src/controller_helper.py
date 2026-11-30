@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import src.publish_error as pub_err
+from utils import mqtt_validator as mqtt_val
 
 # Seconds to wait before querying the database for a dump, so Telegraf has time to write everything
 INFLUX_WRITE_WAIT = 2
@@ -68,6 +69,22 @@ def assign_serial_id(obj):
     os.rename(temp_path, new_path)
     obj.experiment_id = f"D{current_year}-{serial}"
     obj.exp_file = new_path
+
+
+def experiment_id_matches(msg, obj):
+    """
+    Returns True if the message is valid, and for the current experiment.
+    Otherwise, publishes the error and returns False.
+    """
+    try:
+        message = mqtt_val.validate_message(msg.topic, msg.payload)
+    except mqtt_val.MQTTValidationException as e:
+        pub_err.message_validation(e)
+        return False
+    if message.get("experiment_id") != obj.experiment_id:
+        pub_err.incompatible_uid(obj, msg, message.get("experiment_id"), "controller")
+        return False
+    return True
 
 
 def dump_database_for_experiment(obj, on_done=None):

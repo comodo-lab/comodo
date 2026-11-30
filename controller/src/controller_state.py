@@ -20,6 +20,7 @@ class cstate:
         "awaiting_instruments",
         "ready",
         "running",
+        "paused",
         "stopping",
         "error",
     ]
@@ -473,6 +474,13 @@ class cstate:
             "status": variable_evaluation,
         }
 
+    def reset_bad_instrument_counts(self) -> None:
+        """
+        Clears every instrument's bad counts, so they start afresh (e.g. when an experiment is resumed).
+        """
+        for instrument_state in self.instrument_states.values():
+            instrument_state.pop("bad_count", None)
+
     def update_bad_instrument_counts(self, variable_evaluation: dict) -> None:
         """
         Updates the bad instrument count based on the variable evaluation,
@@ -480,10 +488,12 @@ class cstate:
         If any instrument exceeds the tolerance, the controller status is set to "error".
         Once the controller is in error, or stopping, the experiment is already being stopped,
         so the instruments are no longer evaluated, to not repeat the error on every heartbeat.
+        Neither are they while paused, as they may be off their setpoints on purpose (e.g. manual control),
+        or being fixed.
         """
         if variable_evaluation.get("status", {}) == {}:
             return
-        if self.status in ["error", "stopping"]:
+        if self.status in ["error", "stopping", "paused"]:
             return
         for inst, iconfig in self.config.instruments.items():
             bad_state = False

@@ -22,6 +22,7 @@ A normal flow of an experiment is as follows:
   and waits until their heartbeats confirm they are configured and running.
 - The experiment is then run: the controller sends setpoints to the instruments at regular intervals (the experiment's resolution).
 - The controller monitors the experiment through the heartbeats of the instruments and setpoint controllers.
+- The experiment can be paused and resumed from the UI.
 - When the experiment is finished, the controller saves the experiment data and reverts to an idle state.
 
 ## Graphical representation
@@ -42,6 +43,7 @@ flowchart TB
       A(Awaiting instruments)
       Rd(Ready)
       Rg(Running)
+      P(Paused)
       Stp[Stopping]
 
     %% Helper clients
@@ -72,8 +74,15 @@ flowchart TB
       Rg  ==>  |controller/event/end| Stp
       Stp ==>  I
 
+    %% Pause
+      UI  -.-> |controller/command/pause| Rg
+      Rg  -.-> P
+      UI  -.-> |controller/command/resume| P
+      P   -.-> Rg
+
     %% Stop and errors
       UI  -.-> |controller/command/stop| Stp
+      P   -.-> |controller/command/stop| Stp
       V   -.-> |error/validator| I
       A   -.-> |timeout: error/controller| Stp
       H   -.-> |bad heartbeat: error/...| Stp
@@ -104,6 +113,13 @@ The controller can be in one of the following states:
 - **Running**: For each `controller/command/run` message, the controller publishes the next setpoint to each instrument (`instruments/<name>/<variable>/setpoint`),
   and starts a timer for the setpoint's duration. When the timer is done, it publishes the next `controller/command/run`.
   When there are no more setpoints, the controller publishes a `controller/event/end` message.
+  A `controller/command/pause` message (with the experiment id, and its `source`) pauses the experiment.
+- **Paused**: The experiment's timeline is held: the setpoint timer stops counting, so no new setpoints are sent,
+  and the instruments, which also listen to `controller/command/pause`, hold in place.
+  Instruments are not checked against their setpoints (see [stopping and errors](#stopping-and-errors)), as they may be off them
+  on purpose (e.g. set by hand) or being fixed.
+  A `controller/command/resume` message carries on from where it was paused, so the rest of the timeline is shifted by the pause,
+  and the instruments' counts of bad states start afresh. A `controller/command/stop` message stops it, as when running.
 - **Stopping**: The controller saves the [experiment data](#experiment-data), and then resets to the "idle" state.
 
 Most of the state machine logic is implemented in [`on_controller_message.py`](src/on_controller_message.py).
@@ -114,6 +130,7 @@ Several callback functions are implemented for the controller, and switched as i
 - If an instrument or setpoint controller reports a configuration that does not match the live configuration, the controller publishes an error and stops the experiment.
 - If an instrument stays in a bad state, or takes too long to reach its setpoint, the controller moves to the "error" state
   (see `global.experiment_monitoring` in `comodo.yaml`). While in the "error" state, it publishes a `controller/command/stop` message with every heartbeat.
+  This is not checked while the experiment is paused.
 - If a state callback raises an unexpected exception, the controller moves to the "error" state, and stops the experiment if it had started.
 
 All errors are published on `error/<source>` topics, and shown in the UI's log.
@@ -125,6 +142,8 @@ There are a few helper clients to the controller, each listening to its own topi
   - When it receives a `ui/start` message, and the controller is idle, it saves the experiment to a temporary file
     and sends a `controller/command/validate` message, to trigger the controller.
   - When it receives a `ui/stop` message with the current experiment id, it sends a `controller/command/stop` message.
+  - When it receives a `ui/pause` (or `ui/resume`) message with the current experiment id, and the controller is running (or paused),
+    it sends a `controller/command/pause` (or `controller/command/resume`) message, with `"source": "ui"`.
   - When it receives a `ui/reset` message, and the controller is idle, it sends a `controller/command/reset` message (with `"source": "ui"`).
 - The **timer** client listens to `controller/timer/#`. It offloads waiting from the controller, so that it can still respond to messages.
   It is used to wait for the instruments to be ready, and for each setpoint's duration.

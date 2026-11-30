@@ -755,8 +755,8 @@ class TestCState:
             )
             assert state.status == "error"
 
-    @pytest.mark.parametrize("status", ["error", "stopping"])
-    def test_update_bad_instrument_counts_ignored_while_stopping(
+    @pytest.mark.parametrize("status", ["error", "stopping", "paused"])
+    def test_update_bad_instrument_counts_ignored_while_stopping_or_paused(
         self, mock_comodo_config, status
     ):
         state = cstate()
@@ -780,3 +780,17 @@ class TestCState:
                 "adjusting": 5,
             }
             assert state.status == status
+
+    def test_reset_bad_instrument_counts(self):
+        state = cstate()
+        state._instrument_states = {
+            "inst_1": {"state": "ok", "bad_count": {"bad_state": 2, "adjusting": 5}},
+            "inst_2": {"state": "ok"},
+        }
+
+        state.reset_bad_instrument_counts()
+
+        assert state._instrument_states == {
+            "inst_1": {"state": "ok"},
+            "inst_2": {"state": "ok"},
+        }

@@ -89,6 +89,32 @@ channels:
             experiment_id:
               type: string
 
+  uiPause:
+    address: ui/pause
+    messages:
+      experimentPause:
+        payload:
+          type: object
+          additionalProperties: false
+          required:
+            - experiment_id
+          properties:
+            experiment_id:
+              type: string
+
+  uiResume:
+    address: ui/resume
+    messages:
+      experimentResume:
+        payload:
+          type: object
+          additionalProperties: false
+          required:
+            - experiment_id
+          properties:
+            experiment_id:
+              type: string
+
   uiReset:
     address: ui/reset
     messages:
@@ -387,6 +413,7 @@ channels:
                     - awaiting_instruments
                     - ready
                     - running
+                    - paused
                     - stopping
                     - error
                 variables:
