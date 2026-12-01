@@ -37,7 +37,8 @@ These pages define an experiment. They are pre-filled from `comodo.yaml`, and ea
   and can be changed to calibrate it, e.g. to `{"offset": -0.5, "scaling": 1.02}`
   (see [calibration](../firmware/README.md#calibration) in the firmware's README).
   Every variable in the timeline (driving an actuator) needs a numeric `tolerance`, which defaults to the one in `comodo.yaml`.
-- **PID Controllers**: The PID parameters of each setpoint controller, which default to the ones in `comodo.yaml` (or the setpoint controller's defaults).
+- **PID Controllers**: The PID parameters of each setpoint controller, and whether it stops regulating while the experiment is paused (`disable_on_pause`),
+  which default to the ones in `comodo.yaml` (or the setpoint controller's defaults).
 - **Global**: Settings for the whole experiment. Currently the `resolution`: the time in seconds between the setpoints sent to the instruments.
 
 See [experiment message](../controller/README.md#experiment-message) in the controller's README for how these are sent to the controller, and what it checks.

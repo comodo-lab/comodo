@@ -86,8 +86,8 @@ class UiConfig:
     @property
     def ini_spc_dict(self):
         """
-        Default setpoint controller rows ({name, k_p, ...}) with the PID parameters
-        from comodo.yaml, or the PID defaults if not set
+        Default setpoint controller rows ({name, k_p, ..., disable_on_pause}) with the PID parameters
+        and disable_on_pause from comodo.yaml, or their defaults if not set
         """
         return [
             {
@@ -95,6 +95,7 @@ class UiConfig:
                 **{
                     key: spc.get(key.upper(), PID_DEFAULTS[key]) for key in PID_NAME_MAP
                 },
+                "disable_on_pause": spc.get("disable_on_pause", True),
             }
             for spc_id, spc in self.config.spcs.items()
         ]

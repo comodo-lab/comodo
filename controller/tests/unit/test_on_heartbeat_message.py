@@ -596,6 +596,23 @@ class TestSpcHeartbeatValid:
         spc_hb_valid_mocks["pub_err"].invalid_spc_config.assert_not_called()
         assert spc_hb_valid_mocks["messages"]() == []
 
+    def test_checks_disable_on_pause_if_sent(self, spc_hb_valid_mocks):
+        state = spc_hb_valid_mocks["state"]
+        state.status = "running"
+        state.get_expected_spc_config(self.SPC_ID)["disable_on_pause"] = False
+        expected_pid = spc_hb_valid_mocks["expected_pid"]
+        valid = {"config": {"pid": expected_pid, "disable_on_pause": False}}
+        invalid = {"config": {"pid": expected_pid, "disable_on_pause": True}}
+
+        assert spc_heartbeat_valid(state, valid, self.SPC_ID) == True
+        assert spc_heartbeat_valid(state, invalid, self.SPC_ID) == False
+
+        spc_hb_valid_mocks["pub_err"].invalid_spc_config.assert_called_once_with(
+            self.SPC_ID,
+            {**expected_pid, "disable_on_pause": False},
+            {**expected_pid, "disable_on_pause": True},
+        )
+
     def test_invalid_heartbeat_settling_does_not_raise(
         self, spc_hb_valid_mocks, capsys
     ):

@@ -169,7 +169,12 @@ class TestStartExperiment:
         assert experiment["config"] == {
             "resolution": 2,
             "instruments": {"s": {"v": {"tolerance": 1}}},
-            "spcs": {self.SPC_ID: {"pid": {**self.GAINS, "max_rate": None}}},
+            "spcs": {
+                self.SPC_ID: {
+                    "pid": {**self.GAINS, "max_rate": None},
+                    "disable_on_pause": True,
+                }
+            },
         }
         # A version of each kind is saved and linked from the run, including spcs
         assert len(out) == 1 + len(sc.KINDS)

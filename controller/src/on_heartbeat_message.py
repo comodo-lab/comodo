@@ -107,11 +107,15 @@ def heartbeat_valid(obj, heartbeat, instrument_name):
 
 def spc_heartbeat_valid(obj, heartbeat, spc_id):
     """
-    Checks the PID values reported by a setpoint controller match the ones sent in the
-    live config. Only the parameters sent are checked, the rest are left as they are.
+    Checks the PID values (and disable_on_pause) reported by a setpoint controller match the ones
+    sent in the live config. Only the parameters sent are checked, the rest are left as they are.
     """
-    expected = (obj.get_expected_spc_config(spc_id) or {}).get("pid", {})
+    expected_config = obj.get_expected_spc_config(spc_id) or {}
+    expected = dict(expected_config.get("pid", {}))
     received = {k: heartbeat["config"]["pid"].get(k) for k in expected}
+    if "disable_on_pause" in expected_config:
+        expected["disable_on_pause"] = expected_config["disable_on_pause"]
+        received["disable_on_pause"] = heartbeat["config"].get("disable_on_pause")
     if received != expected:
         # Tolerate experiment config miss-match if in a settling status
         if obj.status in ["awaiting_instruments", "stopping", "error"]:

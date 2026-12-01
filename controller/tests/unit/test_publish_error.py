@@ -227,7 +227,7 @@ class TestPublishError:
         )
 
     def test_invalid_spc_config(self, pe_mocks):
-        exp_err = "Setpoint controller 'test_spc' misconfigured. Expected PID: {'k_p': 1.0}; Received: {'k_p': 2.0}."
+        exp_err = "Setpoint controller 'test_spc' misconfigured. Expected: {'k_p': 1.0}; Received: {'k_p': 2.0}."
 
         pub_err.invalid_spc_config("test_spc", {"k_p": 1.0}, {"k_p": 2.0})
 

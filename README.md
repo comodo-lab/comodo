@@ -294,8 +294,11 @@ A setpoint controller can have the following properties:
 - `K_AW`: [optional] The anti-windup gain. Defaults to 0 (disabled).
 - `K_DF`: [optional] The derivative filtering time constant. Defaults to 0 (disabled).
 - `MAX_RATE`: [optional] The maximum rate of change of the actuator's setpoint, in units per second. Defaults to unlimited (Null).
+- `disable_on_pause`: [optional] Whether the setpoint controller is deactivated when the experiment is paused.
+  If true, the actuator will hold its setpoint, which might make the driving variable drift away from its desired setpoint.
+  If false, the spc attempts to keep the driving variable at its desired setpoint, and the actuator will continue to receive setpoints from the spc.
 
-The PID gains can also be changed from the UI, while no experiment is running.
+The PID gains and `disable_on_pause` can also be changed from the UI, while no experiment is running.
 
 For example, to control the `mass_flow` actuator based on the readings of the `pressure` sensor:
 ```yaml

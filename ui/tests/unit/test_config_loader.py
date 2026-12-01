@@ -114,8 +114,24 @@ class TestUiConfig:
                 "k_aw": 0.05,
                 "k_df": 0.01,
                 "max_rate": None,
+                "disable_on_pause": True,
             }
         ]
+
+    def test_ini_spc_dict_disable_on_pause(self, sample_config_with_pid):
+        with open(sample_config_with_pid) as f:
+            content = f.read()
+        with open(sample_config_with_pid, "w") as f:
+            f.write(
+                content.replace(
+                    "          K_DF: 0.01\n",
+                    "          K_DF: 0.01\n          disable_on_pause: false\n",
+                )
+            )
+        assert (
+            UiConfig(sample_config_with_pid).ini_spc_dict[0]["disable_on_pause"]
+            is False
+        )
 
     def test_ini_spc_dict_max_rate(self, sample_config_with_pid):
         with open(sample_config_with_pid) as f:

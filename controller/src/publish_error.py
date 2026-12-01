@@ -160,7 +160,7 @@ def invalid_instrument_config(instrument_name, expected, received):
 
 
 def invalid_spc_config(spc_id, expected, received):
-    e = f"Setpoint controller '{spc_id}' misconfigured. Expected PID: {expected}; Received: {received}."
+    e = f"Setpoint controller '{spc_id}' misconfigured. Expected: {expected}; Received: {received}."
     print_and_publish(
         topic="error/setpoint_controller",
         code="configuration",
