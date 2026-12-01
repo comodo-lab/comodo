@@ -78,7 +78,6 @@ def mock_spc_state():
     """SetpointController.State with default parameters."""
     state = MagicMock(spec=SetpointController.State)
 
-    state.enabled = True
     state.status = "idle"
     state.sensor_setpoint = None
     state.sensor_measurement = None
@@ -90,7 +89,6 @@ def mock_spc_state():
         return {
             "state": {
                 "status": state.status,
-                "enabled": state.enabled,
                 "sensor_measurement": state.sensor_measurement,
                 "actuator_setpoint": state.actuator_setpoint,
                 "experiment_id": state.experiment_id,

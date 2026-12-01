@@ -382,7 +382,6 @@ def spc_heartbeat(state, spc_id, pid=None):
     return {
         "state": {
             "status": "adjusting",
-            "enabled": True,
             "sensor_measurement": None,
             "actuator_setpoint": None,
             "experiment_id": state.experiment_id,

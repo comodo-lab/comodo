@@ -498,7 +498,6 @@ channels:
               additionalProperties: false
               required:
                 - status
-                - enabled
                 - sensor_measurement
                 - actuator_setpoint
                 - experiment_id
@@ -511,8 +510,6 @@ channels:
                     - ready
                     - paused
                     - error
-                enabled:
-                  type: boolean
                 sensor_measurement:
                   oneOf:
                     - type: number
@@ -534,8 +531,6 @@ channels:
           type: object
           additionalProperties: false
           properties:
-            enabled:
-              type: boolean
             experiment_id:
               type: string
             pid:

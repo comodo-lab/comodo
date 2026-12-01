@@ -55,7 +55,6 @@ The controller subscribes to the following MQTT topics:
 - `instruments/SENSOR/setpoint`: The desired setpoint for the external sensor (sent by the experiment controller).
 - `instruments/SENSOR/measurement`: The current measurements from the external sensor.
 - `setpoint_controllers/SPC_ID/configure`: Live configuration, with any of:
-  - `enabled`: `true` or `false`, to enable or disable the controller.
   - `experiment_id`: The id of the current experiment.
   - `pid`: Any of the PID parameters `k_p`, `k_i`, `k_d`, `k_aw`, `k_df`, `min`, `max` and `max_rate`.
     PID parameters cannot be changed while an experiment is running.
@@ -64,13 +63,13 @@ The controller subscribes to the following MQTT topics:
 - `controller/command/start`: To store the id of the experiment that is starting.
 - `controller/event/end` and `controller/command/stop`: To end the current experiment.
 - `controller/command/pause` and `controller/command/resume`: To pause and resume the current experiment.
-- `controller/command/reset`: Sent by the controller when it starts, or when asked by the UI. Ends any experiment (with a warning, as the controller lost it),
-  even if disabled, and goes back to the default setpoint (if enabled).
+- `controller/command/reset`: Sent by the controller when it starts, or when asked by the UI. Ends any experiment (with a warning, as the controller lost it)
+  and its pause, and goes back to the default setpoint.
 
 And publishes to:
 - `instruments/ACTUATOR/setpoint`: The computed control signal (the saturated output) for the target actuator.
 - `setpoint_controllers/SPC_ID/heartbeat`: Every `HEARTBEAT_INTERVAL` seconds, and after every configuration message, with:
-  - `state`: The `status`, whether it is `enabled`, the latest `sensor_measurement`, the latest `actuator_setpoint`, and the `experiment_id`.
+  - `state`: The `status`, the latest `sensor_measurement`, the latest `actuator_setpoint`, and the `experiment_id`.
   - `setpoints`: The current `sensor_setpoint`.
   - `config`: The `sensor`, `actuator`, and current `pid` parameters.
     The experiment controller compares these with the experiment's live configuration, and stops the experiment if they don't match.
@@ -86,9 +85,6 @@ And publishes to:
   It keeps recording the sensor's measurements and setpoints, but does not publish, so the actuators stay put.
   When resumed, the PID carries on from where it was, without integrating the time it was paused, and the status goes back to `adjusting`.
   Ending, stopping or resetting the experiment also ends the pause.
-- When disabled (`"enabled": false`), the controller ignores setpoints, measurements and experiment messages, and does not publish any actuator setpoint.
-  Its status is set to `idle`, and its sensor setpoint is cleared until it is enabled again and a new setpoint is received.
-  When enabled again, the PID carries on without integrating the time it was disabled.
 - If an invalid message is received, the status is set to `error`, until the next measurement is processed (back to `paused` if paused).
 
 ## Operation
