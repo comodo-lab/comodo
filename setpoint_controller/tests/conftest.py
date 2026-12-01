@@ -83,6 +83,7 @@ def mock_spc_state():
     state.sensor_setpoint = None
     state.sensor_measurement = None
     state.actuator_setpoint = None
+    state.paused = False
     state.experiment_id = None
 
     def get_state_as_dict():

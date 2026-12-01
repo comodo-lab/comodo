@@ -63,6 +63,7 @@ The controller subscribes to the following MQTT topics:
   If any key is not configurable, the whole configuration is rejected and an error is published.
 - `controller/command/start`: To store the id of the experiment that is starting.
 - `controller/event/end` and `controller/command/stop`: To end the current experiment.
+- `controller/command/pause` and `controller/command/resume`: To pause and resume the current experiment.
 - `controller/command/reset`: Sent by the controller when it starts, or when asked by the UI. Ends any experiment (with a warning, as the controller lost it),
   even if disabled, and goes back to the default setpoint (if enabled).
 
@@ -81,9 +82,13 @@ And publishes to:
   and the status is set to `adjusting`. So the control loop runs at the sensor's measurement interval.
 - When a new setpoint for the external sensor is received, it is used from the next measurement on.
 - When an experiment ends or is stopped, the sensor's setpoint goes back to `DEFAULT_SETPOINT`, and the controller keeps running.
+- When its experiment is paused, the controller stops publishing the actuator's setpoint, and its status is set to `paused`.
+  It keeps recording the sensor's measurements and setpoints, but does not publish, so the actuators stay put.
+  When resumed, the PID carries on from where it was, and the status goes back to `adjusting`.
+  Ending, stopping or resetting the experiment also ends the pause.
 - When disabled (`"enabled": false`), the controller ignores setpoints, measurements and experiment messages, and does not publish any actuator setpoint.
   Its status is set to `idle`, and its sensor setpoint is cleared until it is enabled again and a new setpoint is received.
-- If an invalid message is received, the status is set to `error`, until the next measurement is processed.
+- If an invalid message is received, the status is set to `error`, until the next measurement is processed (back to `paused` if paused).
 
 ## Operation
 It uses the *setpoint* of the defined `external_sensor`, as well as its *measurements* to compute the *error* $e(t)$.

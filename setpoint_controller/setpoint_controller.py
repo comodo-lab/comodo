@@ -121,6 +121,7 @@ class SetpointController:
             "_sensor_setpoint",
             "_sensor_measurement",
             "_actuator_setpoint",
+            "_paused",
             "experiment_id",
         ]
 
@@ -130,6 +131,7 @@ class SetpointController:
             "idle",
             "adjusting",
             "ready",
+            "paused",
             "error",
         ]
 
@@ -139,6 +141,7 @@ class SetpointController:
             self._sensor_setpoint = None
             self._sensor_measurement = None
             self._actuator_setpoint = None
+            self._paused = False
             self.experiment_id = None
 
         def as_dict(self):
@@ -169,6 +172,7 @@ class SetpointController:
                 self._sensor_setpoint = None
                 self._sensor_measurement = None
                 self._actuator_setpoint = None
+                self._paused = False
                 self.experiment_id = None
 
         @property
@@ -186,7 +190,22 @@ class SetpointController:
                 self._sensor_setpoint = None
                 self._sensor_measurement = None
                 self._actuator_setpoint = None
+                self._paused = False
                 self.experiment_id = None
+
+        @property
+        def paused(self) -> bool:
+            return self._paused
+
+        @paused.setter
+        def paused(self, value: bool):
+            if not isinstance(value, bool):
+                raise TypeError(f"Paused must be a boolean value, got {type(value)}")
+            self._paused = value
+            if value:
+                self._status = "paused"
+            elif self._status == "paused":
+                self._status = "adjusting"
 
         @property
         def sensor_setpoint(self):
@@ -263,6 +282,8 @@ class SetpointController:
                 "controller/event/end",
                 "controller/command/stop",
                 "controller/command/reset",
+                "controller/command/pause",
+                "controller/command/resume",
             ],
             broker_address=mqtt_host,
             user=mqtt_user,
@@ -353,6 +374,7 @@ class SetpointController:
                         json.dumps({"code": "experiment_reset", "message": error}),
                     )
             spc.state.experiment_id = None
+            spc.state.paused = False
             if spc.state.enabled is True:
                 spc.state.sensor_setpoint = spc.default_setpoint
                 print(f"Reset. Moving to default setpoint: {spc.default_setpoint}")
@@ -366,7 +388,10 @@ class SetpointController:
                     spc.state.sensor_setpoint = setpoint
             elif msg.topic.endswith("/measurement"):
                 spc.state.sensor_measurement = message.get("value")
-                if (
+                if spc.state.paused:
+                    # Back to paused if it was in error
+                    spc.state.status = "paused"
+                elif (
                     spc.state.sensor_setpoint is not None
                     and spc.state.sensor_measurement is not None
                 ):
@@ -381,11 +406,25 @@ class SetpointController:
             elif msg.topic == "controller/command/start":
                 spc.state.experiment_id = message["experiment_id"]
                 print(f"Experiment started: {spc.state.experiment_id}")
+            elif msg.topic in ["controller/command/pause", "controller/command/resume"]:
+                exp_id = message.get("experiment_id")
+                if exp_id != spc.state.experiment_id:
+                    print(
+                        f"Received {msg.topic} for experiment {exp_id}, "
+                        f"but current experiment is {spc.state.experiment_id}. Ignoring..."
+                    )
+                elif msg.topic == "controller/command/pause":
+                    print(f"Experiment {exp_id} paused, pausing spc {spc.spc_id}.")
+                    spc.state.paused = True
+                else:
+                    print(f"Experiment {exp_id} resumed, resuming spc {spc.spc_id}.")
+                    spc.state.paused = False
             elif msg.topic in ["controller/event/end", "controller/command/stop"]:
                 exp_id = message.get("experiment_id")
                 if exp_id == spc.state.experiment_id:
                     spc.state.sensor_setpoint = spc.default_setpoint
                     spc.state.experiment_id = None
+                    spc.state.paused = False
                     print(
                         f"Experiment ended: {exp_id}. "
                         f"Moving to default setpoint: {spc.default_setpoint}"

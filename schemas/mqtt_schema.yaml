@@ -509,6 +509,7 @@ channels:
                     - idle
                     - adjusting
                     - ready
+                    - paused
                     - error
                 enabled:
                   type: boolean
