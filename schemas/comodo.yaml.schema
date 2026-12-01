@@ -143,6 +143,7 @@ classes:
       - K_DF
       - K_AW
       - MAX_RATE
+      - disable_on_pause
     slot_usage:
       external_sensor:
         required: true
@@ -269,3 +270,5 @@ slots:
     range: float
   MAX_RATE:
     range: float
+  disable_on_pause:
+    range: boolean

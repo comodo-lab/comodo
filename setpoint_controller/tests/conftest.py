@@ -66,6 +66,7 @@ def mock_spc(mock_spc_state, mock_pid):
     spc.actuator_instrument = "I2"
     spc.actuator_variable = "B"
     spc.spc_id = "I1-A--I2-B"
+    spc.disable_on_pause = True
     spc.pid = mock_pid
     spc.state = mock_spc_state
     spc.start_heartbeat_loop = MagicMock()

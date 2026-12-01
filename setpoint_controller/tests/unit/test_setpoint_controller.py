@@ -706,8 +706,37 @@ class Test_on_configure_message:
         assert topic == "error/setpoint_controller"
         assert message["code"] == "pid_configuration_error"
         assert (
-            "Cannot configure PID while experiment exp123 is running. "
+            "Cannot configure PID or disable_on_pause while experiment exp123 is running. "
             "Aborting configuration." in message["message"]
+        )
+        mock_spc.publish_heartbeat.assert_called_once()
+
+    @pytest.mark.parametrize("value", [True, False])
+    def test_configures_disable_on_pause(self, osum_mocks, value):
+        mock_spc = osum_mocks["spc"]
+        mock_spc.disable_on_pause = not value
+        msg = osum_mocks["make_msg"]({"disable_on_pause": value})
+
+        SetpointController.on_message(osum_mocks["client"], msg, mock_spc)
+
+        assert mock_spc.disable_on_pause is value
+        osum_mocks["publisher"].publish.assert_not_called()
+        mock_spc.publish_heartbeat.assert_called_once()
+
+    def test_rejects_disable_on_pause_while_experiment_running(self, osum_mocks):
+        mock_spc = osum_mocks["spc"]
+        mock_spc.state.experiment_id = "exp123"
+        msg = osum_mocks["make_msg"]({"disable_on_pause": False})
+
+        SetpointController.on_message(osum_mocks["client"], msg, mock_spc)
+
+        assert mock_spc.disable_on_pause is True
+        topic, message = parse_message_args(
+            osum_mocks["publisher"].publish.call_args[0]
+        )
+        assert topic == "error/setpoint_controller"
+        assert "Cannot configure PID or disable_on_pause while experiment exp123" in (
+            message["message"]
         )
         mock_spc.publish_heartbeat.assert_called_once()
 
@@ -874,7 +903,37 @@ class Test_on_controller_pause_message:
         mock_spc.pid.reset_time.assert_called_once_with()
         opm_mocks["publisher"].publish.assert_not_called()
         captured = capsys.readouterr()
-        assert "Experiment exp-123 resumed, resuming spc I1-A--I2-B." in captured.out
+        assert "Experiment exp-123 resumed, spc I1-A--I2-B active." in captured.out
+
+    def test_keeps_regulating_if_not_disabled_on_pause(self, opm_mocks, capsys):
+        mock_spc = opm_mocks["spc"]
+        mock_spc.disable_on_pause = False
+        mock_spc.state.sensor_setpoint = 50.0
+
+        SetpointController.on_message(
+            opm_mocks["client"], opm_mocks["make_msg"]("pause"), mock_spc
+        )
+        assert mock_spc.state.paused is False
+        assert (
+            "Experiment exp-123 paused, spc I1-A--I2-B still active "
+            "(disable_on_pause is false)." in capsys.readouterr().out
+        )
+
+        msg = MockMessage(
+            f"instruments/{mock_spc.sensor_instrument}/{mock_spc.sensor_variable}/measurement",
+            json.dumps({"value": 45.0}),
+        )
+        SetpointController.on_message(opm_mocks["client"], msg, mock_spc)
+        mock_spc.pid.step.assert_called_once_with(45.0, 50.0)
+        opm_mocks["publisher"].publish.assert_called_once()
+
+        SetpointController.on_message(
+            opm_mocks["client"], opm_mocks["make_msg"]("resume"), mock_spc
+        )
+        # It kept stepping, so its time isn't reset
+        mock_spc.pid.reset_time.assert_not_called()
+        captured = capsys.readouterr()
+        assert "resumed" not in captured.out
 
     @pytest.mark.parametrize("command, paused", [("pause", False), ("resume", True)])
     def test_ignores_other_experiment(self, opm_mocks, capsys, command, paused):
@@ -1036,6 +1095,7 @@ class TestPublishHeartbeat:
                         "config": {
                             "sensor": "I1/A",
                             "actuator": "I2/B",
+                            "disable_on_pause": True,
                             "pid": {"mock": "config"},
                         },
                     }

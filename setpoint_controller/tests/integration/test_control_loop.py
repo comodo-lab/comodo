@@ -383,6 +383,7 @@ class TestControlLoop:
             "config": {
                 "sensor": "thermocouple/temperature",
                 "actuator": "heater/temperature",
+                "disable_on_pause": True,
                 "pid": {
                     "k_p": 1.0,
                     "k_i": 0.1,
@@ -532,7 +533,7 @@ class TestControlLoop:
         captured = capsys.readouterr()
         assert f"New setpoint received: {t1}." in captured.out
         assert "Experiment exp_001 paused, pausing spc" in captured.out
-        assert "Experiment exp_001 resumed, resuming spc" in captured.out
+        assert "Experiment exp_001 resumed, spc" in captured.out
         assert f"New setpoint received: {t3}." in captured.out
 
     def test_start_and_stop_experiment(self, cl_mocks, capsys):

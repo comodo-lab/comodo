@@ -48,6 +48,8 @@ channels:
                     required:
                       - pid
                     properties:
+                      disable_on_pause:
+                        type: boolean
                       pid:
                         type: object
                         additionalProperties: false
@@ -444,12 +446,15 @@ channels:
               required:
                 - sensor
                 - actuator
+                - disable_on_pause
                 - pid
               properties:
                 sensor:
                   type: string
                 actuator:
                   type: string
+                disable_on_pause:
+                  type: boolean
                 pid:
                   type: object
                   additionalProperties: false
@@ -533,6 +538,8 @@ channels:
           properties:
             experiment_id:
               type: string
+            disable_on_pause:
+              type: boolean
             pid:
               type: object
               additionalProperties: false

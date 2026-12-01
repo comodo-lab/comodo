@@ -244,6 +244,7 @@ class SetpointController:
         self.actuator_instrument = actuator_instrument
         self.actuator_variable = actuator_variable
         self.spc_id = spc_id
+        self.disable_on_pause = True
 
         # Initialize PID controller
         self.pid = PID(
@@ -289,7 +290,7 @@ class SetpointController:
 
         if msg.topic == f"setpoint_controllers/{spc.spc_id}/configure":
             for k, v in message.items():
-                if k not in ["experiment_id", "pid"]:
+                if k not in ["experiment_id", "disable_on_pause", "pid"]:
                     error = (
                         f"Cannot configure spc parameter: {k}. Aborting configuration."
                     )
@@ -302,6 +303,7 @@ class SetpointController:
                     spc.publish_heartbeat()
                     return
             experiment_id = message.get("experiment_id", None)
+            disable_on_pause = message.get("disable_on_pause", None)
             pid_config = message.get("pid", {})
             not_configurable = []
             for k, v in pid_config.items():
@@ -314,9 +316,11 @@ class SetpointController:
                     "error/setpoint_controller",
                     json.dumps({"code": "pid_configuration_error", "message": error}),
                 )
-            elif pid_config and spc.state.experiment_id is not None:
+            elif (
+                pid_config or disable_on_pause is not None
+            ) and spc.state.experiment_id is not None:
                 error = (
-                    "Cannot configure PID while experiment "
+                    "Cannot configure PID or disable_on_pause while experiment "
                     f"{spc.state.experiment_id} is running. Aborting configuration."
                 )
                 mqtt.MQTTPublisher.get_instance().publish(
@@ -326,6 +330,8 @@ class SetpointController:
             else:
                 if experiment_id is not None:
                     spc.state.experiment_id = experiment_id
+                if disable_on_pause is not None:
+                    spc.disable_on_pause = disable_on_pause
                 for k, v in pid_config.items():
                     setattr(spc.pid, k, v)
             spc.publish_heartbeat()
@@ -388,10 +394,16 @@ class SetpointController:
                     f"but current experiment is {spc.state.experiment_id}. Ignoring..."
                 )
             elif msg.topic == "controller/command/pause":
-                print(f"Experiment {exp_id} paused, pausing spc {spc.spc_id}.")
-                spc.state.paused = True
-            else:
-                print(f"Experiment {exp_id} resumed, resuming spc {spc.spc_id}.")
+                if spc.disable_on_pause:
+                    print(f"Experiment {exp_id} paused, pausing spc {spc.spc_id}.")
+                    spc.state.paused = True
+                else:
+                    print(
+                        f"Experiment {exp_id} paused, "
+                        f"spc {spc.spc_id} still active (disable_on_pause is false)."
+                    )
+            elif spc.state.paused:
+                print(f"Experiment {exp_id} resumed, spc {spc.spc_id} active.")
                 spc.state.paused = False
                 spc.pid.reset_time()
         elif msg.topic in ["controller/event/end", "controller/command/stop"]:
@@ -423,6 +435,7 @@ class SetpointController:
         heartbeat["config"] = {
             "sensor": f"{self.sensor_instrument}/{self.sensor_variable}",
             "actuator": f"{self.actuator_instrument}/{self.actuator_variable}",
+            "disable_on_pause": self.disable_on_pause,
             "pid": self.pid.get_config(),
         }
         mqtt.MQTTPublisher.get_instance().publish(
