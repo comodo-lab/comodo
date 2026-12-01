@@ -84,10 +84,11 @@ And publishes to:
 - When an experiment ends or is stopped, the sensor's setpoint goes back to `DEFAULT_SETPOINT`, and the controller keeps running.
 - When its experiment is paused, the controller stops publishing the actuator's setpoint, and its status is set to `paused`.
   It keeps recording the sensor's measurements and setpoints, but does not publish, so the actuators stay put.
-  When resumed, the PID carries on from where it was, and the status goes back to `adjusting`.
+  When resumed, the PID carries on from where it was, without integrating the time it was paused, and the status goes back to `adjusting`.
   Ending, stopping or resetting the experiment also ends the pause.
 - When disabled (`"enabled": false`), the controller ignores setpoints, measurements and experiment messages, and does not publish any actuator setpoint.
   Its status is set to `idle`, and its sensor setpoint is cleared until it is enabled again and a new setpoint is received.
+  When enabled again, the PID carries on without integrating the time it was disabled.
 - If an invalid message is received, the status is set to `error`, until the next measurement is processed (back to `paused` if paused).
 
 ## Operation

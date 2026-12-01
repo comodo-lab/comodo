@@ -694,6 +694,7 @@ class Test_on_configure_message:
         SetpointController.on_message(osum_mocks["client"], msg, mock_spc)
 
         assert mock_spc.state.enabled == False
+        mock_spc.pid.reset_time.assert_not_called()
         mock_spc.publish_heartbeat.assert_called_once()
         captured = capsys.readouterr()
         assert "SPC disabled." in captured.out
@@ -709,9 +710,19 @@ class Test_on_configure_message:
 
         assert mock_spc.state.enabled == True
         assert mock_spc.state.experiment_id == "exp789"
+        mock_spc.pid.reset_time.assert_called_once_with()
         mock_spc.publish_heartbeat.assert_called_once()
         captured = capsys.readouterr()
         assert "SPC enabled." in captured.out
+
+    def test_enabling_when_enabled_keeps_pid_time(self, osum_mocks):
+        mock_spc = osum_mocks["spc"]
+        assert mock_spc.state.enabled == True
+
+        msg = osum_mocks["make_msg"]({"enabled": True})
+        SetpointController.on_message(osum_mocks["client"], msg, mock_spc)
+
+        mock_spc.pid.reset_time.assert_not_called()
 
     def test_accepts_experiment_id_by_itself(self, osum_mocks):
         mock_spc = osum_mocks["spc"]
@@ -1003,6 +1014,7 @@ class Test_on_controller_pause_message:
         SetpointController.on_message(opm_mocks["client"], msg, mock_spc)
 
         assert mock_spc.state.paused is False
+        mock_spc.pid.reset_time.assert_called_once_with()
         opm_mocks["publisher"].publish.assert_not_called()
         captured = capsys.readouterr()
         assert "Experiment exp-123 resumed, resuming spc I1-A--I2-B." in captured.out
@@ -1016,6 +1028,7 @@ class Test_on_controller_pause_message:
         SetpointController.on_message(opm_mocks["client"], msg, mock_spc)
 
         assert mock_spc.state.paused is paused
+        mock_spc.pid.reset_time.assert_not_called()
         captured = capsys.readouterr()
         assert f"Received controller/command/{command} for experiment exp-456" in (
             captured.out

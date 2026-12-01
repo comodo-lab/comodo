@@ -348,6 +348,8 @@ class SetpointController:
                 if enabled is not None:
                     if spc.state.enabled != enabled:
                         print(f"SPC {"enabled" if enabled else "disabled"}.")
+                        if enabled:
+                            spc.pid.reset_time()
                     spc.state.enabled = enabled
                 if experiment_id is not None:
                     spc.state.experiment_id = experiment_id
@@ -419,6 +421,7 @@ class SetpointController:
                 else:
                     print(f"Experiment {exp_id} resumed, resuming spc {spc.spc_id}.")
                     spc.state.paused = False
+                    spc.pid.reset_time()
             elif msg.topic in ["controller/event/end", "controller/command/stop"]:
                 exp_id = message.get("experiment_id")
                 if exp_id == spc.state.experiment_id:
