@@ -39,7 +39,11 @@ class TestMain:
             "controller.on_heartbeat_message"
         ) as mock_on_heartbeat_message, patch(
             "controller.recover_lost_experiment"
-        ) as mock_recover_lost_experiment:
+        ) as mock_recover_lost_experiment, patch(
+            # Runs the timers in the foreground, so the tests can follow them
+            "controller.in_background",
+            side_effect=lambda callback: callback,
+        ) as mock_in_background:
             env_values = {}
             mock_environ.keys.return_value = env_values.keys()
             mock_getenv.side_effect = lambda var, default=None: env_values.get(
@@ -64,6 +68,7 @@ class TestMain:
                 "cstate": mock_cstate,
                 "sleep": mock_sleep,
                 "recover_lost_experiment": mock_recover_lost_experiment,
+                "in_background": mock_in_background,
                 "callbacks": {
                     "on_watchdog_message": mock_on_watchdog_message,
                     "on_wd_timer_message": mock_on_wd_timer_message,
@@ -214,6 +219,12 @@ class TestMain:
                 password="test_pass",
                 connection_timeout=15,
             ),
+        ]
+
+        # The timers wait in their callbacks, so they run in the background
+        assert mocks["in_background"].call_args_list == [
+            call(mocks["callbacks"]["on_wd_timer_message"]),
+            call(mocks["callbacks"]["on_timer_message"]),
         ]
 
         messages = message_bus.get_messages(decoded=True)

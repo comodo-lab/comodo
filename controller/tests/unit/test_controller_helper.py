@@ -3,6 +3,7 @@ import json
 import os
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
+import threading
 import time as t
 import pytest
 from unittest.mock import MagicMock, patch, call
@@ -20,6 +21,7 @@ from src.controller_helper import (
     get_env_or_secret,
     assign_serial_id,
     experiment_id_matches,
+    in_background,
     dump_database_for_experiment,
     dump_and_clear,
     move_experiment_file,
@@ -858,3 +860,47 @@ class TestRunningExperiment:
         assert "unknown" in rec_mocks["pub_err"].lost_experiment.call_args.args[0]
         rec_mocks["dump"].assert_not_called()
         assert not os.path.exists(running_experiment_path())
+
+
+class TestInBackground:
+    def test_runs_in_another_thread(self):
+        started = threading.Event()
+        release = threading.Event()
+        done = threading.Event()
+        received = []
+
+        def wait(client, msg, obj):
+            received.append((client, msg, obj))
+            started.set()
+            release.wait(1)
+            done.set()
+
+        # Returns while the callback is still waiting
+        in_background(wait)("client", "msg", "obj")
+        assert started.wait(1)
+        assert not done.is_set()
+        release.set()
+        assert done.wait(1)
+        assert received == [("client", "msg", "obj")]
+
+    def test_keeps_name(self):
+        def on_timer_message(client, msg, obj):
+            pass
+
+        assert in_background(on_timer_message).__name__ == "on_timer_message"
+
+    def test_publishes_exceptions(self, mqtt_mocks, capsys):
+        def fail(client, msg, obj):
+            raise ValueError("boom")
+
+        in_background(fail)(None, None, None)
+        for _ in range(100):
+            if mqtt_mocks["publisher_instance"].publish.called:
+                break
+            t.sleep(0.01)
+
+        topic, payload = mqtt_mocks["publisher_instance"].publish.call_args.args
+        assert topic == "error/mqtt"
+        assert "boom" in payload
+        captured = capsys.readouterr()
+        assert "Unhandled exception in fail: boom" in captured.out

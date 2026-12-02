@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import src.publish_error as pub_err
 from utils import mqtt_validator as mqtt_val
+from utils.mqtt_clients import mqtt_publish_exceptions
 
 # Seconds to wait before querying the database for a dump, so Telegraf has time to write everything
 INFLUX_WRITE_WAIT = 2
@@ -69,6 +70,23 @@ def assign_serial_id(obj):
     os.rename(temp_path, new_path)
     obj.experiment_id = f"D{current_year}-{serial}"
     obj.exp_file = new_path
+
+
+def in_background(callback):
+    """
+    Wraps an MQTT client callback that waits (e.g. a timer), so it runs in its own thread.
+    Otherwise it blocks the client's network loop, which then can't send its keepalive pings,
+    and the broker drops the connection (losing any message sent to it meanwhile).
+    Unhandled exceptions are still printed and published on error/mqtt, as in the client.
+    """
+    target = mqtt_publish_exceptions(callback.__name__, callback)
+
+    def wrapper(client, msg, obj):
+        threading.Thread(target=target, args=(client, msg, obj), daemon=True).start()
+
+    # The client names the callback after it, for its own exception messages
+    wrapper.__name__ = callback.__name__
+    return wrapper
 
 
 def experiment_id_matches(msg, obj):

@@ -9,7 +9,11 @@ import yaml
 from utils import mqtt_clients as mqtt
 from utils import comodo_config
 
-from src.controller_helper import get_env_or_secret, recover_lost_experiment
+from src.controller_helper import (
+    get_env_or_secret,
+    recover_lost_experiment,
+    in_background,
+)
 from src.controller_state import cstate
 from src.on_watchdog_message import on_watchdog_message
 from src.on_watchdog_timer_message import on_wd_timer_message
@@ -87,7 +91,8 @@ def main():
     )
     wd_timer = mqtt.MQTTClient(
         id="wd_timer",
-        callback=on_wd_timer_message,
+        # Its timer runs for as long as the controller does
+        callback=in_background(on_wd_timer_message),
         topics="watchdog/timer/command/start",
         obj=wdog_state,
         broker_address=mqtt_host,
@@ -117,7 +122,8 @@ def main():
     )
     timer = mqtt.MQTTClient(
         id="timer",
-        callback=on_timer_message,
+        # Its timers wait for the setpoint durations (and pauses)
+        callback=in_background(on_timer_message),
         topics="controller/timer/#",
         obj=state,
         broker_address=mqtt_host,
