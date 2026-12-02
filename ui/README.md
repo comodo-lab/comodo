@@ -1,6 +1,6 @@
 # User Interface
 
-The user interface (UI) is a web app, built with [Dash](https://dash.plotly.com/), to design, start, stop and monitor experiments.
+The user interface (UI) is a web app, built with [Dash](https://dash.plotly.com/), to design, start, pause, stop and monitor experiments.
 It is part of the core stack, and is available at `localhost:8501` on the core host.
 
 It talks to the rest of Comodo only through MQTT messages: it sends experiments to the [controller](../controller/README.md),
@@ -44,7 +44,7 @@ These pages define an experiment. They are pre-filled from `comodo.yaml`, and ea
 See [experiment message](../controller/README.md#experiment-message) in the controller's README for how these are sent to the controller, and what it checks.
 
 ### Operation
-- **Experiment Control**: The button to start or stop an experiment (see [below](#starting-and-stopping-an-experiment)).
+- **Experiment Control**: The buttons to start or stop, and pause or resume, an experiment (see [below](#starting-and-stopping-an-experiment)).
   It also has a manual control panel, with a slider and readout for each variable, which is currently disabled until instruments support manual control.
 - **Data Monitor**: The Grafana dashboard, embedded. See `GRAFANA_DASHBOARD_URL` in the [main README](../README.md#environment-variables) to use a different dashboard.
 - **Event Log**: The errors published by any component (on `error/#`), and the main experiment events, newest first.
@@ -69,7 +69,13 @@ When the start button is pressed, the UI:
 
 The button follows the controller's heartbeat: it shows start when the controller is idle, stop while an experiment is running,
 and is disabled while the controller is busy validating or stopping.
-Pressing stop publishes the experiment id on `ui/stop`.
+Pressing stop publishes the experiment id on `ui/stop`. An experiment can also be stopped while paused.
+
+The pause button next to it also follows the controller's heartbeat: it shows pause while an experiment is running,
+resume while it is paused, and is disabled otherwise.
+Pressing it publishes the experiment id on `ui/pause` or `ui/resume`.
+While paused, the timeline is held, so the rest of the experiment carries on from where it was when resumed.
+Setpoint controllers stop regulating while paused, unless their `disable_on_pause` is `false` (see the PID Controllers settings above).
 
 ## Resetting the instruments
 The reset button, below the manual control toggle, publishes `ui/reset` with `{"source": "ui"}` (after asking for confirmation),
@@ -79,11 +85,12 @@ It is only enabled while the controller is idle, as a running experiment has to 
 
 ## MQTT topics
 The UI subscribes to:
-- `controller/heartbeat`, `instruments/<name>/heartbeat` and `setpoint_controllers/<id>/heartbeat`: For the header, the start/stop and reset buttons, and the manual control readouts.
-- `error/#`, `ui/start`, `controller/command/start`, `controller/event/end`, `controller/command/stop` and `controller/command/reset`: For the event log.
+- `controller/heartbeat`, `instruments/<name>/heartbeat` and `setpoint_controllers/<id>/heartbeat`: For the header, the start/stop, pause/resume and reset buttons, and the manual control readouts.
+- `error/#`, `ui/start`, `controller/command/start`, `controller/command/pause`, `controller/command/resume`, `controller/event/end`, `controller/command/stop` and `controller/command/reset`: For the event log.
 
 And publishes to:
 - `ui/start` and `ui/stop`: To start and stop experiments.
+- `ui/pause` and `ui/resume`: To pause and resume them.
 - `ui/reset`: To reset the instruments and setpoint controllers.
 - `error/ui`: If the experiment settings are invalid when starting an experiment.
 

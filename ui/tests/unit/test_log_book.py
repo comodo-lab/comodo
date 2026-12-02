@@ -97,6 +97,18 @@ class TestLogBook:
                 "Experiment D26-001 completed successfully.",
             ),
             (
+                "controller/command/pause",
+                {"experiment_id": "D26-001", "source": "ui"},
+                "controller",
+                "Experiment D26-001 paused by the ui.",
+            ),
+            (
+                "controller/command/resume",
+                {"experiment_id": "D26-001", "source": "ui"},
+                "controller",
+                "Experiment D26-001 resumed by the ui.",
+            ),
+            (
                 "controller/command/stop",
                 {"experiment_id": "D26-001"},
                 "controller",
@@ -140,6 +152,8 @@ class TestLogBook:
             "ui/start",
             "controller/command/start",
             "controller/event/end",
+            "controller/command/pause",
+            "controller/command/resume",
             "controller/command/stop",
             "controller/command/reset",
         ]

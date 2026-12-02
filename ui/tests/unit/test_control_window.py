@@ -192,6 +192,70 @@ class TestStartExperiment:
         assert out == (None, *[no_update] * len(sc.KINDS))
 
 
+class TestPauseButton:
+    def test_running_pauses(self):
+        out = cw.update_pause_button(heartbeats("running", "exp-7"))
+        assert label(out) == "Pause experiment"
+        assert "bi-pause-circle" in icon(out)
+        assert out[1:] == ("warning", False)
+
+    def test_paused_resumes(self):
+        out = cw.update_pause_button(heartbeats("paused", "exp-7"))
+        assert label(out) == "Resume experiment"
+        assert "bi-play-circle" in icon(out)
+        assert out[1:] == ("success", False)
+
+    @pytest.mark.parametrize(
+        "data",
+        [
+            heartbeats("idle"),
+            heartbeats("awaiting_instruments", "exp-7"),
+            heartbeats("stopping", "exp-7"),
+            heartbeats("running", "exp-7", stale=True),
+            {"heartbeats": {}, "stale": []},
+        ],
+    )
+    def test_disabled_otherwise(self, data):
+        out = cw.update_pause_button(data)
+        assert label(out) == "Pause experiment"
+        assert out[1:] == ("secondary", True)
+
+    @pytest.fixture
+    def publisher(self, monkeypatch):
+        mock = MagicMock()
+        monkeypatch.setattr(cw.MQTTPublisher, "get_instance", lambda: mock)
+        return mock
+
+    @pytest.mark.parametrize(
+        "state, topic", [("running", "ui/pause"), ("paused", "ui/resume")]
+    )
+    def test_publishes(self, publisher, state, topic):
+        assert cw.pause_or_resume(1, heartbeats(state, "exp-7")) is True
+        publisher.publish.assert_called_once_with(
+            topic, json.dumps({"experiment_id": "exp-7"})
+        )
+
+    @pytest.mark.parametrize(
+        "n_clicks, data",
+        [
+            (None, heartbeats("running", "exp-7")),
+            (1, heartbeats("idle")),
+            (1, heartbeats("running", "exp-7", stale=True)),
+        ],
+    )
+    def test_ignores(self, publisher, n_clicks, data):
+        with pytest.raises(PreventUpdate):
+            cw.pause_or_resume(n_clicks, data)
+        publisher.publish.assert_not_called()
+
+
+class TestStopWhilePaused:
+    def test_paused_can_stop(self):
+        out = cw.update_experiment_button(heartbeats("paused", "exp-7"), None)
+        assert label(out) == "Stop experiment exp-7"
+        assert out[1:] == ("danger", "exp-7", False)
+
+
 class TestToggleManualControl:
     def test_ignores_render(self):
         with pytest.raises(PreventUpdate):

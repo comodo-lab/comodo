@@ -15,6 +15,7 @@ CONTROLLER_STATUS_LIST = {
     "awaiting_instruments": ("Awaiting Instruments", "warning"),
     "ready": ("Ready", "warning"),
     "running": ("Running", "success"),
+    "paused": ("Paused", "warning"),
     "stopping": ("Stopping", "warning"),
     "error": ("Error", "danger"),
 }
@@ -22,6 +23,7 @@ INSTRUMENT_STATUS_LIST = {
     "initialising": ("Initialising", "secondary"),
     "awaiting_experiment": ("Awaiting Experiment", "info"),
     "running": ("Running", "success"),
+    "paused": ("Paused", "warning"),
     "error": ("Error", "danger"),
     "safe_stop": ("Safe stop", "danger"),
 }
@@ -29,6 +31,7 @@ SPC_STATUS_LIST = {
     "idle": ("Idle", "secondary"),
     "adjusting": ("Adjusting", "success"),
     "ready": ("Ready", "success"),
+    "paused": ("Paused", "warning"),
     "error": ("Error", "danger"),
 }
 NO_HEARTBEAT = ("No heartbeat", "danger")

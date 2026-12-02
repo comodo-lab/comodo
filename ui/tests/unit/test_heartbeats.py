@@ -88,6 +88,15 @@ class TestGetStatusDisplay:
         display = tm.get_status_display(data, topic, tm.INSTRUMENT_STATUS_LIST)
         assert display == ("Safe stop", "danger")
 
+    @pytest.mark.parametrize(
+        "status_list",
+        [tm.CONTROLLER_STATUS_LIST, tm.INSTRUMENT_STATUS_LIST, tm.SPC_STATUS_LIST],
+    )
+    def test_paused_status(self, status_list):
+        topic, data = self.data({"state": {"status": "paused"}})
+        display = tm.get_status_display(data, topic, status_list)
+        assert display == ("Paused", "warning")
+
     def test_no_heartbeat(self):
         display = tm.get_status_display(
             {"heartbeats": {}, "stale": []}, "x", tm.INSTRUMENT_STATUS_LIST

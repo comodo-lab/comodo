@@ -53,7 +53,18 @@ def get_control_panel(params=[]):
                             color="success",
                             id="experiment-button",
                         ),
-                        width=9,
+                        width=6,
+                        className="d-grid",
+                    ),
+                    dbc.Col(
+                        # Enabled by update_pause_button while running or paused
+                        dbc.Button(
+                            content("Pause experiment", "pause-circle"),
+                            color="secondary",
+                            id="pause-button",
+                            disabled=True,
+                        ),
+                        width=3,
                         className="d-grid",
                     ),
                     dbc.Col(
@@ -167,6 +178,50 @@ def reset(submit_n_clicks):
     if not submit_n_clicks:
         raise PreventUpdate
     MQTTPublisher.get_instance().publish("ui/reset", json.dumps({"source": "ui"}))
+    return True
+
+
+@callback(
+    Output("pause-button", "children"),
+    Output("pause-button", "color"),
+    Output("pause-button", "disabled"),
+    Input("heartbeat-store", "data"),
+)
+def update_pause_button(data):
+    """
+    Sets the button from the controller heartbeat: pause while running, resume while paused,
+    and disabled otherwise.
+    """
+    current = hb.controller_state(data)
+    if current is not None and current[0] == "running":
+        return content("Pause experiment", "pause-circle"), "warning", False
+    if current is not None and current[0] == "paused":
+        return content("Resume experiment", "play-circle"), "success", False
+    return content("Pause experiment", "pause-circle"), "secondary", True
+
+
+@callback(
+    Output("pause-button", "disabled", allow_duplicate=True),
+    Input("pause-button", "n_clicks"),
+    State("heartbeat-store", "data"),
+    prevent_initial_call=True,
+)
+def pause_or_resume(n_clicks, data):
+    """
+    Asks the controller to pause the running experiment, or resume the paused one.
+    The button is disabled until the next heartbeat update, to prevent double clicks.
+    """
+    # Fires when the tab is rendered (see toggle_manual_control)
+    if not n_clicks:
+        raise PreventUpdate
+    current = hb.controller_state(data)
+    if current is None or current[0] not in ("running", "paused"):
+        raise PreventUpdate
+    state, experiment_id = current
+    topic = "ui/pause" if state == "running" else "ui/resume"
+    MQTTPublisher.get_instance().publish(
+        topic, json.dumps({"experiment_id": experiment_id})
+    )
     return True
 
 

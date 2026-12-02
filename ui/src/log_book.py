@@ -21,6 +21,12 @@ EVENT_TOPICS = {
     "controller/event/end": lambda p: (
         f"Experiment {p.get('experiment_id')} completed successfully."
     ),
+    "controller/command/pause": lambda p: (
+        f"Experiment {p.get('experiment_id')} paused by the {p.get('source', 'unknown')}."
+    ),
+    "controller/command/resume": lambda p: (
+        f"Experiment {p.get('experiment_id')} resumed by the {p.get('source', 'unknown')}."
+    ),
     "controller/command/stop": lambda p: (
         f"Stopping experiment {p.get('experiment_id')}."
     ),
