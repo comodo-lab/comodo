@@ -62,7 +62,7 @@ class TestFirmwareWatchdog:
             broker_address=config["MQTT_HOST"],
             user=config["MQTT_USER"],
             password=config["MQTT_PASS"],
-            connection_timeout=60,
+            keepalive=60,
         )
         assert wd.interval == 1.0
         # MAX_MISSED_HEARTBEATS x HEARTBEAT_INTERVAL

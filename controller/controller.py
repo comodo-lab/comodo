@@ -30,7 +30,7 @@ def main():
         ["MQTT_HOST"],
         ["MQTT_USER"],
         ["MQTT_PASS", "MQTT_PASS_FILE"],
-        ["MQTT_CONNECTION_TIMEOUT"],
+        ["MQTT_KEEPALIVE"],
         ["INFLUX_BUCKET"],
         ["INFLUX_HOST"],
         ["INFLUX_ORG"],
@@ -47,7 +47,7 @@ def main():
     mqtt_host = os.getenv("MQTT_HOST", "rabbitmq")
     mqtt_user = os.getenv("MQTT_USER", None)
     mqtt_pass = get_env_or_secret("MQTT_PASS", "MQTT_PASS_FILE", None)
-    connection_timeout = os.getenv("MQTT_CONNECTION_TIMEOUT", 10)
+    keepalive = int(os.getenv("MQTT_KEEPALIVE", 10))
 
     # Load comodo.yaml
     config = comodo_config.ComodoConfig().load()
@@ -70,7 +70,7 @@ def main():
         broker_address=mqtt_host,
         user=mqtt_user,
         password=mqtt_pass,
-        connection_timeout=connection_timeout,
+        keepalive=keepalive,
     )
 
     # Load MQTT clients
@@ -87,7 +87,7 @@ def main():
         broker_address=mqtt_host,
         user=mqtt_user,
         password=mqtt_pass,
-        connection_timeout=connection_timeout,
+        keepalive=keepalive,
     )
     wd_timer = mqtt.MQTTClient(
         id="wd_timer",
@@ -98,7 +98,7 @@ def main():
         broker_address=mqtt_host,
         user=mqtt_user,
         password=mqtt_pass,
-        connection_timeout=connection_timeout,
+        keepalive=keepalive,
     )
     ui = mqtt.MQTTClient(
         id="ui",
@@ -108,7 +108,7 @@ def main():
         broker_address=mqtt_host,
         user=mqtt_user,
         password=mqtt_pass,
-        connection_timeout=connection_timeout,
+        keepalive=keepalive,
     )
     controller = mqtt.MQTTClient(
         id="controller",
@@ -118,7 +118,7 @@ def main():
         broker_address=mqtt_host,
         user=mqtt_user,
         password=mqtt_pass,
-        connection_timeout=connection_timeout,
+        keepalive=keepalive,
     )
     timer = mqtt.MQTTClient(
         id="timer",
@@ -129,7 +129,7 @@ def main():
         broker_address=mqtt_host,
         user=mqtt_user,
         password=mqtt_pass,
-        connection_timeout=connection_timeout,
+        keepalive=keepalive,
     )
     heartbeat = mqtt.MQTTClient(
         id="heartbeat",
@@ -139,7 +139,7 @@ def main():
         broker_address=mqtt_host,
         user=mqtt_user,
         password=mqtt_pass,
-        connection_timeout=connection_timeout,
+        keepalive=keepalive,
     )
     # measurement = mqtt.MQTTClient("measurement", on_client_message, topics="measurement/#")
 

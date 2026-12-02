@@ -53,7 +53,7 @@ class InstrumentState:
             broker_address=config["MQTT_HOST"],
             user=config["MQTT_USER"],
             password=config["MQTT_PASS"],
-            connection_timeout=60,
+            keepalive=60,
         )
         self._instrument = inst.create_instrument(config)
         self._can_measure = True

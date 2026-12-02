@@ -189,7 +189,7 @@ class TestMonitor:
             broker_address="test_host",
             user="test_user",
             password="test_pass",
-            connection_timeout=60,
+            keepalive=60,
         )
 
     def test_subscribes_to_all_topics_with_on_message(self, mon_mocks):
@@ -202,7 +202,7 @@ class TestMonitor:
             broker_address="test_host",
             user="test_user",
             password="test_pass",
-            connection_timeout=60,
+            keepalive=60,
         )
 
     def test_uses_defaults_without_env(self, mon_mocks, monkeypatch):
@@ -216,7 +216,7 @@ class TestMonitor:
             broker_address="localhost",
             user="guest",
             password="guest",
-            connection_timeout=60,
+            keepalive=60,
         )
         mon_mocks["client_class"].assert_called_once_with(
             id="mqtt-monitor",
@@ -225,7 +225,7 @@ class TestMonitor:
             broker_address="localhost",
             user="guest",
             password="guest",
-            connection_timeout=60,
+            keepalive=60,
         )
 
     def test_waits_forever(self, mon_mocks):

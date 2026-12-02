@@ -58,7 +58,7 @@ async def monitor():
         broker_address=os.getenv("MQTT_HOST", "localhost"),
         user=os.getenv("MQTT_USER", "guest"),
         password=os.getenv("MQTT_PASS", "guest"),
-        connection_timeout=60,
+        keepalive=60,
     )
 
     # Create the MQTT client for subscription
@@ -69,7 +69,7 @@ async def monitor():
         broker_address=os.getenv("MQTT_HOST", "localhost"),
         user=os.getenv("MQTT_USER", "guest"),
         password=os.getenv("MQTT_PASS", "guest"),
-        connection_timeout=60,
+        keepalive=60,
     )
 
     # Keep running forever

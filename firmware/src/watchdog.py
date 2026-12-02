@@ -52,7 +52,7 @@ class FirmwareWatchdog:
             broker_address=config["MQTT_HOST"],
             user=config["MQTT_USER"],
             password=config["MQTT_PASS"],
-            connection_timeout=60,
+            keepalive=60,
         )
 
     def start(self):

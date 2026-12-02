@@ -91,7 +91,7 @@ class TestMain:
             ["MQTT_HOST"],
             ["MQTT_USER"],
             ["MQTT_PASS", "MQTT_PASS_FILE"],
-            ["MQTT_CONNECTION_TIMEOUT"],
+            ["MQTT_KEEPALIVE"],
             ["INFLUX_BUCKET"],
             ["INFLUX_HOST"],
             ["INFLUX_ORG"],
@@ -116,7 +116,7 @@ class TestMain:
         assert mocks["getenv"].call_args_list == [
             call("MQTT_HOST", "rabbitmq"),
             call("MQTT_USER", None),
-            call("MQTT_CONNECTION_TIMEOUT", 10),
+            call("MQTT_KEEPALIVE", 10),
         ]
         mocks["get_secret"].assert_called_with("MQTT_PASS", "MQTT_PASS_FILE", None)
 
@@ -132,7 +132,7 @@ class TestMain:
                 "MQTT_HOST": "test_host",
                 "MQTT_USER": "test_user",
                 "MQTT_PASS": "test_pass",
-                "MQTT_CONNECTION_TIMEOUT": 15,
+                "MQTT_KEEPALIVE": 15,
             }
         )
         mocks["loaded_config"].globals = {
@@ -151,7 +151,7 @@ class TestMain:
             broker_address="test_host",
             user="test_user",
             password="test_pass",
-            connection_timeout=15,
+            keepalive=15,
         )
         assert mqtt_mocks["client_class"].call_args_list == [
             call(
@@ -167,7 +167,7 @@ class TestMain:
                 broker_address="test_host",
                 user="test_user",
                 password="test_pass",
-                connection_timeout=15,
+                keepalive=15,
             ),
             call(
                 id="wd_timer",
@@ -177,7 +177,7 @@ class TestMain:
                 broker_address="test_host",
                 user="test_user",
                 password="test_pass",
-                connection_timeout=15,
+                keepalive=15,
             ),
             call(
                 id="ui",
@@ -187,7 +187,7 @@ class TestMain:
                 broker_address="test_host",
                 user="test_user",
                 password="test_pass",
-                connection_timeout=15,
+                keepalive=15,
             ),
             call(
                 id="controller",
@@ -197,7 +197,7 @@ class TestMain:
                 broker_address="test_host",
                 user="test_user",
                 password="test_pass",
-                connection_timeout=15,
+                keepalive=15,
             ),
             call(
                 id="timer",
@@ -207,7 +207,7 @@ class TestMain:
                 broker_address="test_host",
                 user="test_user",
                 password="test_pass",
-                connection_timeout=15,
+                keepalive=15,
             ),
             call(
                 id="heartbeat",
@@ -217,7 +217,7 @@ class TestMain:
                 broker_address="test_host",
                 user="test_user",
                 password="test_pass",
-                connection_timeout=15,
+                keepalive=15,
             ),
         ]
 

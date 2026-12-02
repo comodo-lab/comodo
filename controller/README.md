@@ -234,7 +234,7 @@ Regardless of the data export outcome, the experiment message is moved to `DYY-X
 ## Configuration
 The controller reads `comodo.yaml` from `/app/comodo.yaml`, and the following environment variables:
 - `MQTT_HOST`, `MQTT_USER` and `MQTT_PASS` (or `MQTT_PASS_FILE`): The MQTT broker and its credentials.
-- `MQTT_CONNECTION_TIMEOUT`: [optional] Time in seconds to wait for the broker. Defaults to 10.
+- `MQTT_KEEPALIVE`: [optional] Seconds between the keepalive pings of the controller's MQTT clients. The broker drops a client after about 1.5 times as long without hearing from it. Defaults to 10.
 - `INFLUX_HOST`, `INFLUX_ORG`, `INFLUX_BUCKET` and `INFLUX_TOKEN` (or `INFLUX_TOKEN_FILE`): The InfluxDB instance, used to save the experiment data.
 
 These are set by the core stack's [`compose/core.yaml`](../compose/core.yaml) from the `compose/.env` file.

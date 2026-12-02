@@ -164,7 +164,7 @@ class MQTTClient:
         port: int = 1883,
         user: Optional[str] = None,
         password: Optional[str] = None,
-        connection_timeout: int = 60,
+        keepalive: int = 60,
         obj: Optional[Any] = None,
     ):
         """
@@ -178,7 +178,9 @@ class MQTTClient:
         port: The port number of the MQTT broker. Defaults to 1883.
         user: The username for authentication. Defaults to None.
         password: The password for authentication. Defaults to None.
-        connection_timeout: The time to wait for making a connection. Defaults to indefinite (0)
+        keepalive: Seconds between the pings the client sends to the broker when it has nothing else to send.
+            The broker drops the connection after about 1.5 times as long without hearing from it,
+            so callbacks must not block the client (see the controller's in_background). Defaults to 60.
         obj: An additional object to be passed to the callback function. This would normally be the controller state object. Defaults to None.
         """
 
@@ -208,7 +210,7 @@ class MQTTClient:
         if user is not None:
             self.client.username_pw_set(username=user, password=password)
 
-        self.client.connect(broker_address, port, connection_timeout)
+        self.client.connect(broker_address, port, keepalive)
         self.client.loop_start()
 
         # Block until ready
@@ -285,7 +287,7 @@ class MQTTPublisher:
         port: int = 1883,
         user: Optional[str] = None,
         password: Optional[str] = None,
-        connection_timeout: int = 0,
+        keepalive: int = 60,
     ):
         if id is None:
             id = f"publisher_{random.randint(1, int(1e12))}"
@@ -298,7 +300,7 @@ class MQTTPublisher:
             port=port,
             user=user,
             password=password,
-            connection_timeout=connection_timeout,
+            keepalive=keepalive,
         )
         self._lock = threading.Lock()
 
