@@ -53,6 +53,7 @@ class TestInstrumentState:
             "controller/command/start",
             f"instruments/{name}/configure",
             f"instruments/{name}/+/setpoint",
+            f"ui/manual_control/instruments/{name}/+/setpoint",
             "controller/event/end",
             "controller/command/stop",
             "controller/command/pause",
@@ -740,6 +741,42 @@ class TestInstrumentState:
         is_mocks["instrument"].set_and_go_to_setpoint.assert_called_once_with(
             "temperature", 450
         )
+
+    def test_paused_cb_manual_setpoint(self, is_mocks):
+        istate = state.InstrumentState(is_mocks["config"])
+        istate._paused = True
+        istate.status = "paused"
+        msg = MockMessage(
+            topic="ui/manual_control/instruments/test_instrument/temperature/setpoint",
+            payload=json.dumps({"value": 450}),
+        )
+
+        istate.paused_cb(istate.client, msg)
+
+        assert istate.status == "paused"
+        is_mocks["instrument"].set_and_go_to_setpoint.assert_called_once_with(
+            "temperature", 450
+        )
+
+    @pytest.mark.parametrize("status", ["awaiting_experiment", "running"])
+    def test_manual_setpoint_ignored_unless_paused(self, is_mocks, capsys, status):
+        istate = state.InstrumentState(is_mocks["config"])
+        istate.instrument.config["experiment"]["experiment_id"] = (
+            None if status == "awaiting_experiment" else "e-123"
+        )
+        istate.status = status
+        topic = "ui/manual_control/instruments/test_instrument/temperature/setpoint"
+        msg = MockMessage(topic=topic, payload=json.dumps({"value": 450}))
+
+        istate.client.callback(istate.client, msg)
+
+        assert istate.status == status
+        is_mocks["instrument"].set_and_go_to_setpoint.assert_not_called()
+        captured = capsys.readouterr()
+        assert (
+            f"WARNING: Received manual setpoint {topic} while instrument is {status}. "
+            "Manual control is only allowed while paused. Ignoring..."
+        ) in captured.out
 
     def test_paused_cb_setpoint_raises(self, is_mocks, capsys):
         istate = state.InstrumentState(is_mocks["config"])

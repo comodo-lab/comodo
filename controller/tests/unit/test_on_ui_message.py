@@ -29,7 +29,7 @@ class TestOnUIMessage:
 
             mqtt_mocks["client_class"](
                 id="ui",
-                topics="ui/#",
+                topics=["ui/start", "ui/stop", "ui/pause", "ui/resume", "ui/reset"],
                 callback=on_ui_message,
             )
 

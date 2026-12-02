@@ -41,6 +41,7 @@ class InstrumentState:
             "controller/command/start",
             f"instruments/{config['INSTRUMENT_NAME']}/configure",
             f"instruments/{config['INSTRUMENT_NAME']}/+/setpoint",
+            f"ui/manual_control/instruments/{config['INSTRUMENT_NAME']}/+/setpoint",
             "controller/event/end",
             "controller/command/stop",
             "controller/command/pause",
@@ -182,6 +183,8 @@ class InstrumentState:
                 )
                 return
             self.status = "running"
+        elif msg.topic.startswith("ui/manual_control/"):
+            self.ignore_manual_setpoint(msg)
         elif msg.topic.endswith("setpoint"):
             self.handle_setpoint(msg)
         else:
@@ -205,6 +208,8 @@ class InstrumentState:
             self._paused = True
             self.status = "paused"
             print(f"Instrument {self.instrument.config['INSTRUMENT_NAME']} paused.")
+        elif msg.topic.startswith("ui/manual_control/"):
+            self.ignore_manual_setpoint(msg)
         elif msg.topic.endswith("setpoint"):
             self.handle_setpoint(msg)
         else:
@@ -215,9 +220,10 @@ class InstrumentState:
     def paused_cb(self, _client, msg, _obj=None):
         """
         Callback function for the mqtt client when the experiment is paused.
-        The instrument holds its setpoints and accepts new ones (e.g. for manual control).
+        The instrument holds its setpoints and accepts new ones, including manual control ones from the UI.
 
         Listens to: instruments/{name}/{variable}/setpoint
+                    ui/manual_control/instruments/{name}/{variable}/setpoint
                     controller/command/resume,
                     controller/event/end, controller/command/stop,
         Next status: running, awaiting_experiment, error
@@ -237,11 +243,12 @@ class InstrumentState:
 
     def handle_setpoint(self, msg):
         """
-        Sets the setpoint received on instruments/{name}/{variable}/setpoint.
+        Sets the setpoint received on instruments/{name}/{variable}/setpoint,
+        or on ui/manual_control/instruments/{name}/{variable}/setpoint (while paused).
         Sets the status to error if it can't be set, and recovers from an error if it can.
         """
-        # Extract variable name from topic: instruments/{name}/{variable}/setpoint
-        _, _, variable, _ = msg.topic.split("/")
+        # Extract variable name from topic: .../{variable}/setpoint
+        variable = msg.topic.split("/")[-2]
         # Parse incoming setpoint
         params = mqtt_val.validate_message(msg.topic, msg.payload)
         setpoint = params.get("value")
@@ -260,6 +267,15 @@ class InstrumentState:
             self._can_set_setpoint = False
             print(f"ERROR: Failed to set the setpoint for {variable}: {e}")
             self.status = "error"
+
+    def ignore_manual_setpoint(self, msg):
+        """
+        Manual control setpoints are only acted on while the experiment is paused.
+        """
+        print(
+            f"WARNING: Received manual setpoint {msg.topic} while instrument is {self.status}. "
+            "Manual control is only allowed while paused. Ignoring..."
+        )
 
     def recover_from_error(self):
         """

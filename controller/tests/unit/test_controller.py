@@ -182,7 +182,7 @@ class TestMain:
             call(
                 id="ui",
                 callback=mocks["callbacks"]["on_ui_message"],
-                topics="ui/#",
+                topics=["ui/start", "ui/stop", "ui/pause", "ui/resume", "ui/reset"],
                 obj=state,
                 broker_address="test_host",
                 user="test_user",

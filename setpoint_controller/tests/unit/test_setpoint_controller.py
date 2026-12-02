@@ -293,6 +293,7 @@ class Test_SetpointController_init:
             topics=[
                 "instruments/I1/A/setpoint",
                 "instruments/I1/A/measurement",
+                "ui/manual_control/instruments/I1/A/setpoint",
                 "setpoint_controllers/I1-A--I2-B/configure",
                 "controller/command/start",
                 "controller/event/end",
@@ -398,6 +399,7 @@ class Test_SetpointController_Status:
         spc.state.actuator_setpoint = 5.0
         spc.state.experiment_id = "exp123"
         spc.state.paused = True
+        spc.state.controller_paused = True
 
         spc.state.status = "idle"
 
@@ -407,6 +409,7 @@ class Test_SetpointController_Status:
         assert spc.state.actuator_setpoint is None
         assert spc.state.paused is False
         assert spc.state.experiment_id is None
+        assert spc.state.controller_paused is False
 
     def test_pause_and_resume(self, base_SPC):
         spc = base_SPC()
@@ -888,6 +891,7 @@ class Test_on_controller_pause_message:
         SetpointController.on_message(opm_mocks["client"], msg, mock_spc)
 
         assert mock_spc.state.paused is True
+        assert mock_spc.state.controller_paused is True
         opm_mocks["publisher"].publish.assert_not_called()
         captured = capsys.readouterr()
         assert "Experiment exp-123 paused, pausing spc I1-A--I2-B." in captured.out
@@ -895,11 +899,13 @@ class Test_on_controller_pause_message:
     def test_resumes(self, opm_mocks, capsys):
         mock_spc = opm_mocks["spc"]
         mock_spc.state.paused = True
+        mock_spc.state.controller_paused = True
 
         msg = opm_mocks["make_msg"]("resume")
         SetpointController.on_message(opm_mocks["client"], msg, mock_spc)
 
         assert mock_spc.state.paused is False
+        assert mock_spc.state.controller_paused is False
         mock_spc.pid.reset_time.assert_called_once_with()
         opm_mocks["publisher"].publish.assert_not_called()
         captured = capsys.readouterr()
@@ -914,6 +920,8 @@ class Test_on_controller_pause_message:
             opm_mocks["client"], opm_mocks["make_msg"]("pause"), mock_spc
         )
         assert mock_spc.state.paused is False
+        # The experiment is paused, even if the spc isn't
+        assert mock_spc.state.controller_paused is True
         assert (
             "Experiment exp-123 paused, spc I1-A--I2-B still active "
             "(disable_on_pause is false)." in capsys.readouterr().out
@@ -932,6 +940,7 @@ class Test_on_controller_pause_message:
         )
         # It kept stepping, so its time isn't reset
         mock_spc.pid.reset_time.assert_not_called()
+        assert mock_spc.state.controller_paused is False
         captured = capsys.readouterr()
         assert "resumed" not in captured.out
 
@@ -975,24 +984,74 @@ class Test_on_controller_pause_message:
     def test_ending_the_experiment_ends_the_pause(self, opm_mocks, topic):
         mock_spc = opm_mocks["spc"]
         mock_spc.state.paused = True
+        mock_spc.state.controller_paused = True
 
         msg = MockMessage(topic, json.dumps({"experiment_id": "exp-123"}))
         SetpointController.on_message(opm_mocks["client"], msg, mock_spc)
 
         assert mock_spc.state.paused is False
+        assert mock_spc.state.controller_paused is False
         mock_spc.pid.reset_time.assert_called_once_with()
         assert mock_spc.state.experiment_id is None
 
     def test_reset_ends_the_pause(self, opm_mocks):
         mock_spc = opm_mocks["spc"]
         mock_spc.state.paused = True
+        mock_spc.state.controller_paused = True
 
         msg = MockMessage("controller/command/reset", json.dumps({"source": "ui"}))
         SetpointController.on_message(opm_mocks["client"], msg, mock_spc)
 
         assert mock_spc.state.paused is False
+        assert mock_spc.state.controller_paused is False
         mock_spc.pid.reset_time.assert_called_once_with()
         assert mock_spc.state.experiment_id is None
+
+
+class Test_on_manual_setpoint_message:
+
+    @pytest.fixture
+    def omsm_mocks(self, mock_spc, mqtt_mocks, mqtt_validator_mocks):
+        mock_spc.state.experiment_id = "exp-123"
+        mock_spc.state.sensor_setpoint = 50.0
+        msg = MockMessage(
+            f"ui/manual_control/instruments/{mock_spc.sensor_instrument}/"
+            f"{mock_spc.sensor_variable}/setpoint",
+            json.dumps({"value": 30.0}),
+        )
+        return {
+            "client": Mock(),
+            "spc": mock_spc,
+            "publisher": mqtt_mocks["publisher_instance"],
+            "msg": msg,
+        }
+
+    @pytest.mark.parametrize("paused", [True, False])
+    def test_sets_setpoint_while_experiment_paused(self, omsm_mocks, capsys, paused):
+        mock_spc = omsm_mocks["spc"]
+        mock_spc.state.controller_paused = True
+        mock_spc.state.paused = paused
+
+        SetpointController.on_message(omsm_mocks["client"], omsm_mocks["msg"], mock_spc)
+
+        assert mock_spc.state.sensor_setpoint == 30.0
+        assert mock_spc.state.paused is paused
+        omsm_mocks["publisher"].publish.assert_not_called()
+        captured = capsys.readouterr()
+        assert "Manual setpoint received: 30.0." in captured.out
+
+    def test_ignored_unless_experiment_paused(self, omsm_mocks, capsys):
+        mock_spc = omsm_mocks["spc"]
+
+        SetpointController.on_message(omsm_mocks["client"], omsm_mocks["msg"], mock_spc)
+
+        assert mock_spc.state.sensor_setpoint == 50.0
+        omsm_mocks["publisher"].publish.assert_not_called()
+        captured = capsys.readouterr()
+        assert (
+            "WARNING: Received manual setpoint 30.0, but experiment exp-123 is not paused. "
+            "Manual control is only allowed while paused. Ignoring..."
+        ) in captured.out
 
 
 class Test_on_controller_reset_message:

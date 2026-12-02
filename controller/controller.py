@@ -22,6 +22,9 @@ from src.on_controller_message import c_idle
 from src.on_timer_message import on_timer_message
 from src.on_heartbeat_message import on_heartbeat_message
 
+# The UI's requests to the controller
+UI_TOPICS = ["ui/start", "ui/stop", "ui/pause", "ui/resume", "ui/reset"]
+
 
 def main():
     print(f"Starting...")
@@ -103,7 +106,7 @@ def main():
     ui = mqtt.MQTTClient(
         id="ui",
         callback=on_ui_message,
-        topics="ui/#",
+        topics=UI_TOPICS,
         obj=state,
         broker_address=mqtt_host,
         user=mqtt_user,

@@ -85,6 +85,7 @@ def mock_spc_state():
     state.actuator_setpoint = None
     state.paused = False
     state.experiment_id = None
+    state.controller_paused = False
 
     def get_state_as_dict():
         return {

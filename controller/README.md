@@ -138,7 +138,8 @@ All errors are published on `error/<source>` topics, and shown in the UI's log.
 ## Helper clients
 
 There are a few helper clients to the controller, each listening to its own topics:
-- The **ui** client listens to `ui/#`.
+- The **ui** client listens to `ui/start`, `ui/stop`, `ui/pause`, `ui/resume` and `ui/reset`
+  (not `ui/#`, as the UI's manual control setpoints, on `ui/manual_control/#`, go straight to the instruments and setpoint controllers).
   - When it receives a `ui/start` message, and the controller is idle, it saves the experiment to a temporary file
     and sends a `controller/command/validate` message, to trigger the controller.
   - When it receives a `ui/stop` message with the current experiment id, it sends a `controller/command/stop` message.

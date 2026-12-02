@@ -691,6 +691,19 @@ channels:
             value:
               type: number
 
+  manualSetpoint:
+    address: ui/manual_control/instruments/+/+/setpoint
+    messages:
+      manualSetpoint:
+        payload:
+          type: object
+          additionalProperties: false
+          required:
+            - value
+          properties:
+            value:
+              type: number
+
   instrumentMeasurement:
     address: instruments/+/+/measurement
     messages:

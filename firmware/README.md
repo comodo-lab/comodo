@@ -166,8 +166,10 @@ The instrument will continue to take measurements and set setpoints.
 When an experiment ends or is stopped (`controller/event/end` or `controller/command/stop`), the instrument goes back to its default setpoints,
 clears the experiment id, and the status is set back to `awaiting_experiment`.
 While running, the experiment can be paused (`controller/command/pause`), and the status is set to `paused`:
-the instrument holds its setpoints, but still accepts new ones (e.g. for manual control), until it is resumed (`controller/command/resume`),
+the instrument holds its setpoints, but still accepts new ones, until it is resumed (`controller/command/resume`),
 ended, stopped or reset.
+Manual control setpoints from the UI (`ui/manual_control/instruments/<instrument_name>/<variable>/setpoint`) are only set while paused,
+and ignored with a warning otherwise. They don't need the controller, so the instruments can still be set by hand if it is down.
 
 At any point, if the instrument cannot take a measurement (the measurement is `None`) or set a setpoint (`go_to_setpoint` raises an exception, or the setpoint is outside the variable's range in `VARIABLE_RANGES`), the status is set to `error`. The instrument will nonetheless continue to try to take measurements and set setpoints, and if it succeeds, the status will be set back to `awaiting_experiment`, `paused` or `running`, depending on whether an experiment is running (and paused) or not.
 
@@ -283,6 +285,7 @@ The firmware subscribes to the following MQTT topics:
 - `controller/command/start`: To fetch the experiment id and start an experiment (move to `running` status).
 - `instruments/<instrument_name>/+/setpoint`: The desired setpoint for the variable identified by the wildcard.
   Setpoints are sent by the controller, or by a setpoint controller for actuators driven by another variable.
+- `ui/manual_control/instruments/<instrument_name>/+/setpoint`: Manual control setpoints from the UI, only set while paused.
 - `controller/event/end` and `controller/command/stop`: To end/stop the current experiment (move to `awaiting_experiment` status).
 - `instruments/<instrument>/<variable>/measurement`: Only in simulation mode, for each of the `EXTERNAL_ACTUATORS` and `SIMULATION_INPUTS`.
 

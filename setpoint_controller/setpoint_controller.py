@@ -122,6 +122,7 @@ class SetpointController:
             "_actuator_setpoint",
             "_paused",
             "experiment_id",
+            "controller_paused",
         ]
 
         item_keys = tuple(slot.lstrip("_") for slot in __slots__)
@@ -141,6 +142,7 @@ class SetpointController:
             self._actuator_setpoint = None
             self._paused = False
             self.experiment_id = None
+            self.controller_paused = False
 
         def as_dict(self):
             return {
@@ -172,6 +174,7 @@ class SetpointController:
                 self._actuator_setpoint = None
                 self._paused = False
                 self.experiment_id = None
+                self.controller_paused = False
 
         @property
         def paused(self) -> bool:
@@ -258,6 +261,7 @@ class SetpointController:
             topics=[
                 f"instruments/{sensor_instrument}/{sensor_variable}/setpoint",
                 f"instruments/{sensor_instrument}/{sensor_variable}/measurement",
+                f"ui/manual_control/instruments/{sensor_instrument}/{sensor_variable}/setpoint",
                 f"setpoint_controllers/{spc_id}/configure",
                 "controller/command/start",
                 "controller/event/end",
@@ -355,13 +359,25 @@ class SetpointController:
                         json.dumps({"code": "experiment_reset", "message": error}),
                     )
             spc.state.experiment_id = None
+            spc.state.controller_paused = False
             spc.state.paused = False
             spc.pid.reset_time()
             spc.state.sensor_setpoint = spc.default_setpoint
             print(f"Reset. Moving to default setpoint: {spc.default_setpoint}")
             return
 
-        if msg.topic.endswith("/setpoint"):
+        if msg.topic.startswith("ui/manual_control/"):
+            setpoint = message.get("value")
+            if spc.state.controller_paused:
+                print(f"Manual setpoint received: {setpoint}.")
+                spc.state.sensor_setpoint = setpoint
+            else:
+                print(
+                    f"WARNING: Received manual setpoint {setpoint}, but experiment "
+                    f"{spc.state.experiment_id} is not paused. "
+                    "Manual control is only allowed while paused. Ignoring..."
+                )
+        elif msg.topic.endswith("/setpoint"):
             setpoint = message.get("value")
             if spc.state.sensor_setpoint != setpoint:
                 print(f"New setpoint received: {setpoint}.")
@@ -394,6 +410,7 @@ class SetpointController:
                     f"but current experiment is {spc.state.experiment_id}. Ignoring..."
                 )
             elif msg.topic == "controller/command/pause":
+                spc.state.controller_paused = True
                 if spc.disable_on_pause:
                     print(f"Experiment {exp_id} paused, pausing spc {spc.spc_id}.")
                     spc.state.paused = True
@@ -402,15 +419,18 @@ class SetpointController:
                         f"Experiment {exp_id} paused, "
                         f"spc {spc.spc_id} still active (disable_on_pause is false)."
                     )
-            elif spc.state.paused:
-                print(f"Experiment {exp_id} resumed, spc {spc.spc_id} active.")
-                spc.state.paused = False
-                spc.pid.reset_time()
+            else:
+                spc.state.controller_paused = False
+                if spc.state.paused:
+                    print(f"Experiment {exp_id} resumed, spc {spc.spc_id} active.")
+                    spc.state.paused = False
+                    spc.pid.reset_time()
         elif msg.topic in ["controller/event/end", "controller/command/stop"]:
             exp_id = message.get("experiment_id")
             if exp_id == spc.state.experiment_id:
                 spc.state.sensor_setpoint = spc.default_setpoint
                 spc.state.experiment_id = None
+                spc.state.controller_paused = False
                 spc.state.paused = False
                 spc.pid.reset_time()
                 print(
