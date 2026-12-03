@@ -156,3 +156,29 @@ class TestExperimentPaused:
 
     def test_no_data(self):
         assert hb.experiment_paused(None) is False
+
+
+class TestSpcRegulating:
+    SPC = "a-b--c-d"
+
+    def data(self, status=None, stale=False):
+        topic = hb.spc_topic(self.SPC)
+        heartbeats = {}
+        if status is not None:
+            heartbeats[topic] = {
+                "payload": {"state": {"status": status}},
+                "received": 0,
+            }
+        return {"heartbeats": heartbeats, "stale": [topic] if stale else []}
+
+    @pytest.mark.parametrize(
+        "status, expected",
+        [("adjusting", True), ("idle", True), ("error", True), ("paused", False)],
+    )
+    def test_from_status(self, status, expected):
+        assert hb.spc_regulating(self.data(status), self.SPC) is expected
+
+    def test_no_or_stale_heartbeat(self):
+        assert hb.spc_regulating(self.data(), self.SPC) is False
+        assert hb.spc_regulating(self.data("adjusting", stale=True), self.SPC) is False
+        assert hb.spc_regulating(None, self.SPC) is False

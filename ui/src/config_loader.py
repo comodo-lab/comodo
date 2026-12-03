@@ -33,10 +33,25 @@ class UiConfig:
         names.extend(spc["external_sensor"] for spc in self.config.spcs.values())
         return names
 
+    def variable_range(self, name):
+        """The (min, max) of an instrument/variable in comodo.yaml."""
+        instrument, variable = name.split("/", 1)
+        variable_config = self.config.instruments[instrument]["variables"][variable]
+        return variable_config["min"], variable_config["max"]
+
     @property
     def param_dicts(self):
-        return [
-            {
+        """
+        The variables the experiment sets, with their range, for the manual control panel.
+        The sensor of a setpoint controller also has its id ("spc") and actuator, which
+        is set directly instead while the setpoint controller isn't regulating.
+        """
+        spcs = {
+            spc["external_sensor"]: (id, spc) for id, spc in self.config.spcs.items()
+        }
+        dicts = []
+        for name in self.params:
+            param = {
                 "name": name,
                 "min": self.config.sensors[name]["min"],
                 "max": self.config.sensors[name]["max"],
@@ -45,8 +60,18 @@ class UiConfig:
                     "default_setpoint", 0
                 ),
             }
-            for name in self.params
-        ]
+            if name in spcs:
+                spc_id, spc = spcs[name]
+                actuator_min, actuator_max = self.variable_range(spc["actuator"])
+                param["spc"] = spc_id
+                param["actuator"] = {
+                    "name": spc["actuator"],
+                    "min": actuator_min,
+                    "max": actuator_max,
+                    "step": 1,
+                }
+            dicts.append(param)
+        return dicts
 
     @property
     def ini_data_dict(self):

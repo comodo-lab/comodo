@@ -476,121 +476,183 @@ def get_manual_panel(params=[]):
     ]
 
     for param in params:
-        param_name = param["name"]
-        param_min = param.get("min", 0)
-        param_max = param.get("max", 100)
-        param_step = param.get("step", 1)
-
+        name = param["name"]
         control_rows.append(
-            html.H4(
-                f"Control: {' '.join(w.capitalize() for w in param_name.split('_'))}"
-            )
+            html.H4(f"Control: {' '.join(w.capitalize() for w in name.split('_'))}")
         )
-        control_rows.append(
-            get_control_component(
-                param_name=param_name,
-                min_val=param_min,
-                max_val=param_max,
-                step=param_step,
-            )
-        )
+        control_rows.append(get_control_component(param))
 
     # Define the layout of the control window
-    control_window = dbc.Container(control_rows, fluid=True)
+    control_window = dbc.Container(control_rows, fluid=True, className="pb-3")
 
     return control_window
 
 
-def get_control_component(param_name=None, min_val=0, max_val=100, step=1):
+def get_control_component(param):
     """
     Returns the manual control row of a parameter: a gauge with its measurement and setpoint,
     their readings, and a slider (with its number input) to send a new setpoint.
+    For the sensor of a setpoint controller, the gauge and readings are always shown, followed by either
+    the sensor's slider (while it is regulating), or the same controls for its actuator (otherwise),
+    see update_control_modes.
     """
-    if param_name is None:
-        return html.Div(
-            [
-                html.H4("No Parameter Selected"),
-            ],
-            id="control-component-no-param",
+    readout = readout_cols(param, widths=(3, 2))
+    controls = control_cols(param, slider_width={"size": 4, "offset": 1})
+    spc_id = param.get("spc")
+    if spc_id is None:
+        return dbc.Container(
+            dbc.Row(readout + controls, align="center"), className=ROW_SPACING
         )
 
-    def component_id(kind):
-        return {"type": f"control-{kind}", "index": param_name}
-
-    control_component = dbc.Container(
+    actuator = param["actuator"]
+    # The modes' wrappers are laid out as their contents (SHOWN), so the sensor's slider and
+    # send button stay on the row's grid, aligned with the other rows'
+    sensor_mode = html.Div(controls, id=mode_id(spc_id, "sensor"), style=SHOWN)
+    actuator_block = dbc.Col(
         [
+            html.Small(
+                f"Setpoint controller inactive. Set {actuator['name']} directly.",
+                className="text-muted",
+            ),
+            # On two lines, so the slider keeps its number input
             dbc.Row(
-                [
-                    dbc.Col(
-                        daq.Gauge(
-                            id=component_id("gauge"),
-                            min=min_val,
-                            max=max_val,
-                            value=min_val,
-                            color=gauge_color(min_val, max_val, None),
-                            size=GAUGE_SIZE,
-                        ),
-                        width=3,
-                    ),
-                    dbc.Col(
-                        [
-                            html.Div(
-                                "Measurement: N/A",
-                                id=component_id("measurement"),
-                                className="fs-5",
-                                style={"color": MEASUREMENT_COLOR},
-                            ),
-                            html.Div(
-                                "Setpoint: N/A",
-                                id=component_id("setpoint"),
-                                className="fs-5",
-                                style={"color": SETPOINT_COLOR},
-                            ),
-                        ],
-                        width=2,
-                    ),
-                    # After a gap. The slider has its own number input (allow_direct_input)
-                    dbc.Col(
-                        dcc.Slider(
-                            id=component_id("slider"),
-                            min=min_val,
-                            max=max_val,
-                            step=step,
-                            value=(min_val + max_val) // 2,
-                            marks=None,
-                            tooltip={"placement": "bottom", "always_visible": False},
-                        ),
-                        width={"size": 4, "offset": 1},
-                    ),
-                    dbc.Col(
-                        [
-                            # Wide enough for e.g. "Sent 12345" on one line
-                            dbc.Button(
-                                SEND_LABEL,
-                                id=component_id("set"),
-                                color=SEND_COLOR,
-                                className="w-100 text-nowrap",
-                            ),
-                            # Restores the button a while after sending (see send_manual_setpoint)
-                            dcc.Interval(
-                                id=component_id("sent-timer"),
-                                interval=SENT_DISPLAY_MS,
-                                max_intervals=1,
-                                disabled=True,
-                            ),
-                        ],
-                        width=2,
-                    ),
-                ],
+                readout_cols(actuator, widths=(4, 8), gauge_size=SMALL_GAUGE_SIZE),
                 align="center",
-            )
-        ]
+            ),
+            dbc.Row(
+                control_cols(actuator, slider_width=9, send_width=3),
+                align="center",
+            ),
+        ],
+        width=7,
+    )
+    actuator_mode = html.Div(
+        actuator_block,
+        id=mode_id(spc_id, "actuator"),
+        # Until the heartbeats tell otherwise, as if the setpoint controller is regulating
+        style=HIDDEN,
+    )
+    return dbc.Container(
+        dbc.Row(readout + [sensor_mode, actuator_mode], align="center"),
+        className=ROW_SPACING,
     )
 
-    return control_component
+
+def component_id(kind, name):
+    return {"type": f"control-{kind}", "index": name}
+
+
+def mode_id(spc_id, role):
+    return {"type": "control-mode", "index": spc_id, "role": role}
+
+
+def readout_cols(param, widths, gauge_size=None):
+    """The gauge (measurement and setpoint) and readings of a parameter."""
+    name, min_val, max_val = param["name"], param.get("min", 0), param.get("max", 100)
+    return [
+        dbc.Col(
+            daq.Gauge(
+                id=component_id("gauge", name),
+                min=min_val,
+                max=max_val,
+                value=min_val,
+                color=gauge_color(min_val, max_val, None),
+                size=gauge_size or GAUGE_SIZE,
+            ),
+            width=widths[0],
+        ),
+        dbc.Col(
+            [
+                html.Div(
+                    "Measurement: N/A",
+                    id=component_id("measurement", name),
+                    className="fs-5",
+                    style={"color": MEASUREMENT_COLOR},
+                ),
+                html.Div(
+                    "Setpoint: N/A",
+                    id=component_id("setpoint", name),
+                    className="fs-5",
+                    style={"color": SETPOINT_COLOR},
+                ),
+            ],
+            width=widths[1],
+        ),
+    ]
+
+
+def control_cols(param, slider_width, send_width=2):
+    """The slider (with its number input) and send button of a parameter."""
+    name, min_val, max_val = param["name"], param.get("min", 0), param.get("max", 100)
+    return [
+        # The slider has its own number input (allow_direct_input)
+        dbc.Col(
+            dcc.Slider(
+                id=component_id("slider", name),
+                min=min_val,
+                max=max_val,
+                step=param.get("step", 1),
+                value=(min_val + max_val) // 2,
+                marks=None,
+                tooltip={"placement": "bottom", "always_visible": False},
+            ),
+            width=slider_width,
+            style=GUTTER,
+        ),
+        dbc.Col(
+            [
+                # Wide enough for e.g. "Sent 12345" on one line
+                dbc.Button(
+                    SEND_LABEL,
+                    id=component_id("set", name),
+                    color=SEND_COLOR,
+                    className="w-100 text-nowrap",
+                ),
+                # Restores the button a while after sending (see send_manual_setpoint)
+                dcc.Interval(
+                    id=component_id("sent-timer", name),
+                    interval=SENT_DISPLAY_MS,
+                    max_intervals=1,
+                    disabled=True,
+                ),
+            ],
+            width=send_width,
+            style=GUTTER,
+        ),
+    ]
+
+
+HIDDEN = {"display": "none"}
+# Bootstrap's gutter, which columns only get as direct children of a row (not under a SHOWN wrapper)
+GUTTER = {
+    "paddingLeft": "calc(var(--bs-gutter-x) * .5)",
+    "paddingRight": "calc(var(--bs-gutter-x) * .5)",
+}
+SHOWN = {"display": "contents"}
+# Space below each parameter's row
+ROW_SPACING = "mb-4"
+
+
+@callback(
+    Output({"type": "control-mode", "index": ALL, "role": ALL}, "style"),
+    Input("heartbeat-store", "data"),
+    State({"type": "control-mode", "index": ALL, "role": ALL}, "id"),
+)
+def update_control_modes(data, mode_ids):
+    """
+    For each setpoint controller, shows its sensor's controls while it is regulating,
+    and its actuator's otherwise (paused, or no heartbeat), as then nothing drives the actuator but manual control.
+    """
+    styles = []
+    for mode in mode_ids:
+        regulating = hb.spc_regulating(data, mode["index"])
+        shown = regulating if mode["role"] == "sensor" else not regulating
+        styles.append(SHOWN if shown else HIDDEN)
+    return styles
 
 
 GAUGE_SIZE = 150
+SMALL_GAUGE_SIZE = 110
 SEND_LABEL = "Send"
 SEND_COLOR = "info"  # Blue in the Lux theme (its primary is near-black)
 # How long the send button shows what was sent, disabled, before it can be used again
@@ -625,7 +687,8 @@ def gauge_color(min_val, max_val, setpoint):
 
 
 def reading(value):
-    return "N/A" if value is None else f"{value:.4g}"
+    # Rounded, so e.g. a simulated 4.5e-22 reads 0
+    return "N/A" if value is None else f"{round(value, 3):g}"
 
 
 def manual_values(data, param_name):

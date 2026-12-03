@@ -88,6 +88,17 @@ def controller_state(data):
     return (state.get("status"), config.get("experiment_id"))
 
 
+def spc_regulating(data, spc_id):
+    """
+    Whether the setpoint controller is driving its actuator: it has a recent heartbeat, and isn't paused.
+    """
+    topic = spc_topic(spc_id)
+    heartbeat = (data or {}).get("heartbeats", {}).get(topic)
+    if heartbeat is None or topic in data.get("stale", []):
+        return False
+    return heartbeat["payload"].get("state", {}).get("status") != "paused"
+
+
 def experiment_paused(data):
     """
     Whether the experiment is paused, from the controller's latest heartbeat,

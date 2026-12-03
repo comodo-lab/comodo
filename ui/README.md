@@ -88,6 +88,10 @@ While the experiment is paused, the manual control toggle opens a panel with eac
 Manual setpoints go straight to the instruments and setpoint controllers, not through the controller,
 so they can still be set if the controller is down. They only set them while the experiment is paused, and ignore them otherwise.
 For the same reason, the UI tells whether the experiment is paused from the controller's heartbeat or, if it has none, from the instruments' (any of them paused).
+For a setpoint controller's sensor, its gauge and readings are always shown. While the setpoint controller is regulating, its slider sets the sensor's setpoint.
+Otherwise (it is paused, e.g. with `disable_on_pause`, or has no heartbeat), nothing drives its actuator,
+so the slider is replaced by the actuator's own gauge, readings, slider and **Send**, to set it directly.
+
 The panel closes when the experiment is resumed, and the manual setpoints are kept until the experiment's next setpoint.
 
 ## Resetting the instruments

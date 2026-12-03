@@ -488,3 +488,89 @@ class TestGaugeColor:
         color = cw.gauge_color(0, 100, setpoint)
         assert color["gradient"] is False
         assert color["ranges"] == {k: pytest.approx(v) for k, v in ranges.items()}
+
+
+class TestControlModes:
+    SPC = "pressure-pressure--mass_flow-mass_flow"
+    PARAMS = [
+        {"name": "furnace/temperature", "min": 0, "max": 1000, "step": 1},
+        {
+            "name": "pressure/pressure",
+            "min": 1,
+            "max": 200,
+            "step": 1,
+            "spc": SPC,
+            "actuator": {
+                "name": "mass_flow/mass_flow",
+                "min": 0,
+                "max": 100,
+                "step": 1,
+            },
+        },
+    ]
+
+    def ids(self, component, kind):
+        """The ids of the components of a type in the layout, in order."""
+        found = []
+
+        def walk(c):
+            cid = getattr(c, "id", None)
+            if isinstance(cid, dict) and cid["type"] == kind:
+                found.append(cid)
+            children = getattr(c, "children", None)
+            for child in children if isinstance(children, list) else [children]:
+                if child is not None and not isinstance(child, str):
+                    walk(child)
+
+        walk(component)
+        return found
+
+    def test_one_row_per_param(self):
+        panel = cw.get_manual_panel(self.PARAMS)
+        # The sensor's gauge is always there, and the actuator's only for the setpoint controller
+        assert [i["index"] for i in self.ids(panel, "control-gauge")] == [
+            "furnace/temperature",
+            "pressure/pressure",
+            "mass_flow/mass_flow",
+        ]
+        assert self.ids(panel, "control-mode") == [
+            {"type": "control-mode", "index": self.SPC, "role": "sensor"},
+            {"type": "control-mode", "index": self.SPC, "role": "actuator"},
+        ]
+
+    def spc_heartbeat(self, status):
+        data = heartbeats("paused", "exp-7")
+        data["heartbeats"][f"setpoint_controllers/{self.SPC}/heartbeat"] = {
+            "payload": {"state": {"status": status}},
+            "received": NOW,
+        }
+        return data
+
+    def modes(self):
+        return self.ids(cw.get_manual_panel(self.PARAMS), "control-mode")
+
+    def test_sensor_while_regulating(self):
+        styles = cw.update_control_modes(self.spc_heartbeat("adjusting"), self.modes())
+        assert styles == [cw.SHOWN, cw.HIDDEN]
+
+    def test_actuator_while_paused(self):
+        styles = cw.update_control_modes(self.spc_heartbeat("paused"), self.modes())
+        assert styles == [cw.HIDDEN, cw.SHOWN]
+
+    def test_actuator_without_heartbeat(self):
+        styles = cw.update_control_modes(heartbeats("paused", "exp-7"), self.modes())
+        assert styles == [cw.HIDDEN, cw.SHOWN]
+
+
+@pytest.mark.parametrize(
+    "value, text",
+    [
+        (None, "N/A"),
+        (305.3, "305.3"),
+        (1.0, "1"),
+        (2.0757816, "2.076"),
+        (4.516e-22, "0"),
+    ],
+)
+def test_reading(value, text):
+    assert cw.reading(value) == text
