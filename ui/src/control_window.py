@@ -43,7 +43,7 @@ RESET_MESSAGE = (
 
 
 def get_control_panel(params=[]):
-    toggle_label, toggle_color = manual_toggle(False)
+    toggle_label, toggle_color = manual_toggle(False, enabled=False)
     layout = html.Div(
         [
             dbc.Row(
@@ -110,11 +110,18 @@ def get_control_panel(params=[]):
     return layout
 
 
-def manual_toggle(is_open):
-    """Returns the (content, color) of the manual control toggle."""
+def manual_toggle(is_open, enabled=True):
+    """
+    Returns the (content, color) of the manual control toggle:
+    blue while it can be opened (paused), and grey while disabled.
+    """
     if is_open:
         return content("Hide Manual Control", "sliders", SMALL_ICON_SIZE), "warning"
-    return content("Take Manual Control", "sliders", SMALL_ICON_SIZE), "light"
+    take = content("Take Manual Control", "sliders", SMALL_ICON_SIZE)
+    return take, TOGGLE_ENABLED_COLOR if enabled else "light"
+
+
+TOGGLE_ENABLED_COLOR = "info"  # Blue in the Lux theme
 
 
 @callback(
@@ -158,10 +165,16 @@ def update_manual_toggle(data, is_open):
     and closes the panel when it no longer is (e.g. resumed).
     """
     if hb.experiment_paused(data):
-        return False, no_update, no_update, no_update
+        # Blue while closed, so it shows it can be opened
+        return (
+            False,
+            no_update,
+            no_update,
+            no_update if is_open else TOGGLE_ENABLED_COLOR,
+        )
     if is_open:
-        return True, False, *manual_toggle(False)
-    return True, no_update, no_update, no_update
+        return True, False, *manual_toggle(False, enabled=False)
+    return True, no_update, no_update, "light"
 
 
 @callback(

@@ -297,9 +297,13 @@ class TestToggleManualControl:
 
     def test_closes(self):
         data = with_furnace(heartbeats("paused", "exp-7"), setpoint=30)
-        is_open, children, _, values = cw.toggle_manual_control(2, True, data, self.IDS)
+        is_open, children, color, values = cw.toggle_manual_control(
+            2, True, data, self.IDS
+        )
         assert not is_open
         assert children[-1].children == "Take Manual Control"
+        # Still paused, so it can be opened again
+        assert color == cw.TOGGLE_ENABLED_COLOR
         # The sliders are left as they are
         assert values == [no_update]
 
@@ -308,6 +312,10 @@ class TestUpdateManualToggle:
     def test_enabled_while_paused(self):
         out = cw.update_manual_toggle(heartbeats("paused", "exp-7"), True)
         assert out == (False, no_update, no_update, no_update)
+
+    def test_blue_while_paused_and_closed(self):
+        out = cw.update_manual_toggle(heartbeats("paused", "exp-7"), False)
+        assert out == (False, no_update, no_update, cw.TOGGLE_ENABLED_COLOR)
 
     def test_enabled_from_instruments_without_controller(self):
         data = with_furnace(heartbeats("running", "exp-7", stale=True))
@@ -327,7 +335,7 @@ class TestUpdateManualToggle:
             True,
             no_update,
             no_update,
-            no_update,
+            "light",
         )
 
     def test_closes_when_resumed(self):
