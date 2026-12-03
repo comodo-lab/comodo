@@ -218,6 +218,7 @@ Experiments are saved in the `data/` folder (mounted from `controller/data/`):
     - `history.csv`: Every value of every message, in time order, to explore what happened.
       Columns: `time`, `topic`, `field` (nested keys joined by `_`, e.g. `state_status`) and `value`.
     - `data.csv`: The measurements and setpoints of every variable, as recorded, to plot them.
+      Setpoints set by hand from the UI (`ui/manual_control/...`) are in the same columns as the experiment's.
       Columns: `time`, `elapsed_s` (seconds since the start), and for each variable `<instrument>/<variable>` (its measurements)
       and `<instrument>/<variable>_setpoint` (its setpoints, if it has any).
       Values recorded at the same time share a row, and the other columns are left empty.

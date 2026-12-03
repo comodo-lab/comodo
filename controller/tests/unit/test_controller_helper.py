@@ -765,6 +765,20 @@ class TestWriteData:
             [iso(0.5), "0.5", "25.0"],
         ]
 
+    def test_manual_setpoints_in_the_setpoint_column(self, tmp_path):
+        rows = self.write(
+            tmp_path,
+            [
+                record(0.5, f"{FURNACE}/setpoint", "value", 30.0),
+                record(1.5, f"ui/manual_control/{FURNACE}/setpoint", "value", 35.0),
+            ],
+        )
+        assert rows == [
+            ["time", "elapsed_s", "furnace/temperature_setpoint"],
+            [iso(0.5), "0.5", "30.0"],
+            [iso(1.5), "1.5", "35.0"],
+        ]
+
     def test_no_data(self, tmp_path):
         assert self.write(tmp_path, []) == [["time", "elapsed_s"]]
 

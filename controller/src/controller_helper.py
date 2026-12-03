@@ -19,8 +19,11 @@ INFLUX_WRITE_WAIT = 2
 DUMP_ATTEMPTS = 3
 DUMP_RETRY_WAIT = 10
 INFLUX_TIMEOUT_MS = 20_000
-# The measurements and setpoints of each variable, e.g. instruments/furnace/temperature/measurement
-DATA_TOPIC = re.compile(r"^instruments/([^/]+/[^/]+)/(measurement|setpoint)$")
+# The measurements and setpoints of each variable, e.g. instruments/furnace/temperature/measurement,
+# including manual control setpoints (ui/manual_control/instruments/furnace/temperature/setpoint)
+DATA_TOPIC = re.compile(
+    r"^(?:ui/manual_control/)?instruments/([^/]+/[^/]+)/(measurement|setpoint)$"
+)
 
 
 def get_env_or_secret(env_var, secret=None, default=None):
@@ -251,6 +254,7 @@ def write_data(records, t0, path):
     """
     Writes the measurements and setpoints of every variable, as they were recorded, in time order,
     with a column per variable (e.g. furnace/temperature) and per setpoint (e.g. furnace/temperature_setpoint).
+    Setpoints set by hand (manual control) are in the same column as the experiment's.
     Values recorded at the same time share a row, unless they are of the same column.
     Columns with nothing recorded at a row's time are left empty.
     """
