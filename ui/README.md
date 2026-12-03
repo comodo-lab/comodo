@@ -45,7 +45,7 @@ See [experiment message](../controller/README.md#experiment-message) in the cont
 
 ### Operation
 - **Experiment Control**: The buttons to start or stop, and pause or resume, an experiment (see [below](#starting-and-stopping-an-experiment)).
-  It also has a manual control panel, with a slider and readout for each variable, which is currently disabled until instruments support manual control.
+  While the experiment is paused, it also has a manual control panel (see [below](#manual-control)).
 - **Data Monitor**: The Grafana dashboard, embedded. See `GRAFANA_DASHBOARD_URL` in the [main README](../README.md#environment-variables) to use a different dashboard.
 - **Event Log**: The errors published by any component (on `error/#`), and the main experiment events, newest first.
   The tab shows the number of errors not yet seen. Only the latest 500 entries are kept.
@@ -77,6 +77,19 @@ Pressing it publishes the experiment id on `ui/pause` or `ui/resume`.
 While paused, the timeline is held, so the rest of the experiment carries on from where it was when resumed.
 Setpoint controllers stop regulating while paused, unless their `disable_on_pause` is `false` (see the PID Controllers settings above).
 
+## Manual control
+While the experiment is paused, the manual control toggle opens a panel with each variable the experiment sets
+(the variable driving each actuator, or a setpoint controller's sensor), with:
+- A gauge with its latest measurement (the needle) and current setpoint (a blue mark on the track), from the heartbeats,
+  and their readings next to it.
+- A slider (with its number input), which starts at the current setpoint when the panel is opened,
+  and a **Send** button, which publishes its value on `ui/manual_control/instruments/<instrument>/<variable>/setpoint`.
+
+Manual setpoints go straight to the instruments and setpoint controllers, not through the controller,
+so they can still be set if the controller is down. They only set them while the experiment is paused, and ignore them otherwise.
+For the same reason, the UI tells whether the experiment is paused from the controller's heartbeat or, if it has none, from the instruments' (any of them paused).
+The panel closes when the experiment is resumed, and the manual setpoints are kept until the experiment's next setpoint.
+
 ## Resetting the instruments
 The reset button, below the manual control toggle, publishes `ui/reset` with `{"source": "ui"}` (after asking for confirmation),
 and the controller then resets every instrument and setpoint controller to its default setpoints.
@@ -86,11 +99,12 @@ It is only enabled while the controller is idle, as a running experiment has to 
 ## MQTT topics
 The UI subscribes to:
 - `controller/heartbeat`, `instruments/<name>/heartbeat` and `setpoint_controllers/<id>/heartbeat`: For the header, the start/stop, pause/resume and reset buttons, and the manual control readouts.
-- `error/#`, `ui/start`, `controller/command/start`, `controller/command/pause`, `controller/command/resume`, `controller/event/end`, `controller/command/stop` and `controller/command/reset`: For the event log.
+- `error/#`, `ui/manual_control/#`, `ui/start`, `controller/command/start`, `controller/command/pause`, `controller/command/resume`, `controller/event/end`, `controller/command/stop` and `controller/command/reset`: For the event log.
 
 And publishes to:
 - `ui/start` and `ui/stop`: To start and stop experiments.
 - `ui/pause` and `ui/resume`: To pause and resume them.
+- `ui/manual_control/instruments/<instrument>/<variable>/setpoint`: To set a variable by hand while paused.
 - `ui/reset`: To reset the instruments and setpoint controllers.
 - `error/ui`: If the experiment settings are invalid when starting an experiment.
 

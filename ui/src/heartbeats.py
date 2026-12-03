@@ -88,6 +88,23 @@ def controller_state(data):
     return (state.get("status"), config.get("experiment_id"))
 
 
+def experiment_paused(data):
+    """
+    Whether the experiment is paused, from the controller's latest heartbeat,
+    or if it has none (e.g. it is down), from the instruments' (any of them paused),
+    so manual control is still possible without the controller.
+    """
+    current = controller_state(data)
+    if current is not None:
+        return current[0] == "paused"
+    stale = (data or {}).get("stale", [])
+    return any(
+        heartbeat["payload"].get("state", {}).get("status") == "paused"
+        for topic, heartbeat in (data or {}).get("heartbeats", {}).items()
+        if topic.startswith("instruments/") and topic not in stale
+    )
+
+
 def start(config, id, **mqtt_kwargs):
     """
     Subscribes to the heartbeats of the controller, instruments and

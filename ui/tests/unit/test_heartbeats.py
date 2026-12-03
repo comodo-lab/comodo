@@ -112,3 +112,47 @@ class TestGetStatusDisplay:
         topic, data = self.data({"state": {"status": "exploded"}})
         display = tm.get_status_display(data, topic, tm.INSTRUMENT_STATUS_LIST)
         assert display == ("Unknown (exploded)", "secondary")
+
+
+class TestExperimentPaused:
+    def data(self, controller=None, instrument=None, stale=()):
+        heartbeats = {}
+        if controller is not None:
+            heartbeats[hb.CONTROLLER_TOPIC] = {
+                "payload": {"state": {"status": controller}, "config": {}},
+                "received": 0,
+            }
+        if instrument is not None:
+            heartbeats["instruments/a/heartbeat"] = {
+                "payload": {"state": {"status": instrument}},
+                "received": 0,
+            }
+        return {"heartbeats": heartbeats, "stale": list(stale)}
+
+    @pytest.mark.parametrize(
+        "controller, instrument, expected",
+        [
+            ("paused", "paused", True),
+            ("paused", None, True),
+            ("running", "running", False),
+            # The controller's heartbeat is trusted while it has one
+            ("running", "paused", False),
+        ],
+    )
+    def test_from_controller(self, controller, instrument, expected):
+        assert hb.experiment_paused(self.data(controller, instrument)) is expected
+
+    @pytest.mark.parametrize(
+        "instrument, expected", [("paused", True), ("running", False)]
+    )
+    def test_from_instruments_without_controller(self, instrument, expected):
+        data = self.data("running", instrument, stale=[hb.CONTROLLER_TOPIC])
+        assert hb.experiment_paused(data) is expected
+        assert hb.experiment_paused(self.data(None, instrument)) is expected
+
+    def test_stale_instrument(self):
+        data = self.data(None, "paused", stale=["instruments/a/heartbeat"])
+        assert hb.experiment_paused(data) is False
+
+    def test_no_data(self):
+        assert hb.experiment_paused(None) is False

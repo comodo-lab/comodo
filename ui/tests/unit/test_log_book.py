@@ -139,6 +139,26 @@ class TestLogBook:
             }
         ]
 
+    def test_manual_setpoint(self, monkeypatch):
+        receive(
+            "ui/manual_control/instruments/furnace/temperature/setpoint",
+            {"value": 30},
+            100,
+            monkeypatch,
+        )
+        data = lb.snapshot()
+        assert data["errors"] == 0
+        assert data["entries"] == [
+            {
+                "id": 1,
+                "received": 100,
+                "type": "event",
+                "source": "ui",
+                "code": "ui/manual_control",
+                "message": "Manual setpoint for furnace/temperature: 30.",
+            }
+        ]
+
     def test_event_with_invalid_payload(self, monkeypatch):
         receive("controller/command/stop", "not json", 100, monkeypatch)
         assert lb.snapshot()["entries"][0]["message"] == "Stopping experiment None."
@@ -149,6 +169,7 @@ class TestLogBook:
         lb.start(id="ui-errors")
         assert created["topics"] == [
             "error/#",
+            "ui/manual_control/#",
             "ui/start",
             "controller/command/start",
             "controller/event/end",

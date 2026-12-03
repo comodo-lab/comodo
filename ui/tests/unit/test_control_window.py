@@ -256,22 +256,133 @@ class TestStopWhilePaused:
         assert out[1:] == ("danger", "exp-7", False)
 
 
+FURNACE_HB = "instruments/furnace/heartbeat"
+
+
+def with_furnace(data, setpoint=None, status="paused"):
+    """Adds a furnace heartbeat (temperature at 24.5) to the heartbeats."""
+    data["heartbeats"][FURNACE_HB] = {
+        "payload": {
+            "state": {"status": status, "measurements": {"temperature": 24.5}},
+            "setpoints": {} if setpoint is None else {"temperature": setpoint},
+            "config": {},
+        },
+        "received": NOW,
+    }
+    return data
+
+
 class TestToggleManualControl:
+    IDS = [{"type": "control-slider", "index": "furnace/temperature"}]
+
     def test_ignores_render(self):
         with pytest.raises(PreventUpdate):
-            cw.toggle_manual_control(0, False)
+            cw.toggle_manual_control(0, False, heartbeats("paused", "exp-7"), self.IDS)
 
-    def test_opens(self):
-        is_open, children, color = cw.toggle_manual_control(1, False)
+    def test_opens_at_current_setpoints(self):
+        data = with_furnace(heartbeats("paused", "exp-7"), setpoint=30)
+        is_open, children, color, values = cw.toggle_manual_control(
+            1, False, data, self.IDS
+        )
         assert is_open
         assert children[-1].children == "Hide Manual Control"
         assert "bi-sliders" in children[0].className
         assert color == "warning"
+        assert values == [30]
+
+    def test_opens_without_setpoint(self):
+        data = heartbeats("paused", "exp-7")
+        *_, values = cw.toggle_manual_control(1, False, data, self.IDS)
+        assert values == [no_update]
 
     def test_closes(self):
-        is_open, children, _ = cw.toggle_manual_control(2, True)
+        data = with_furnace(heartbeats("paused", "exp-7"), setpoint=30)
+        is_open, children, _, values = cw.toggle_manual_control(2, True, data, self.IDS)
         assert not is_open
         assert children[-1].children == "Take Manual Control"
+        # The sliders are left as they are
+        assert values == [no_update]
+
+
+class TestUpdateManualToggle:
+    def test_enabled_while_paused(self):
+        out = cw.update_manual_toggle(heartbeats("paused", "exp-7"), True)
+        assert out == (False, no_update, no_update, no_update)
+
+    def test_enabled_from_instruments_without_controller(self):
+        data = with_furnace(heartbeats("running", "exp-7", stale=True))
+        out = cw.update_manual_toggle(data, False)
+        assert out[0] is False
+
+    @pytest.mark.parametrize(
+        "data",
+        [
+            heartbeats("running", "exp-7"),
+            heartbeats("idle"),
+            heartbeats("idle", stale=True),
+        ],
+    )
+    def test_disabled_otherwise(self, data):
+        assert cw.update_manual_toggle(data, False) == (
+            True,
+            no_update,
+            no_update,
+            no_update,
+        )
+
+    def test_closes_when_resumed(self):
+        disabled, is_open, children, color = cw.update_manual_toggle(
+            heartbeats("running", "exp-7"), True
+        )
+        assert disabled is True
+        assert is_open is False
+        assert children[-1].children == "Take Manual Control"
+        assert color == "light"
+
+
+class TestSendManualSetpoint:
+    SLIDER = {"type": "control-slider", "index": "furnace/temperature"}
+
+    @pytest.fixture
+    def publisher(self, monkeypatch):
+        mock = MagicMock()
+        monkeypatch.setattr(cw.MQTTPublisher, "get_instance", lambda: mock)
+        return mock
+
+    def test_sends_to_instrument(self, publisher):
+        out = cw.send_manual_setpoint(1, 30, self.SLIDER, heartbeats("paused", "exp-7"))
+        # Shown on the button, disabled, and its timer started to restore it
+        assert out == ("Sent 30", "success", True, False, 0)
+        publisher.publish.assert_called_once_with(
+            "ui/manual_control/instruments/furnace/temperature/setpoint",
+            json.dumps({"value": 30}),
+        )
+
+    @pytest.mark.parametrize(
+        "n_clicks, value, data",
+        [
+            (None, 30, heartbeats("paused", "exp-7")),
+            (1, None, heartbeats("paused", "exp-7")),
+            (1, 30, heartbeats("running", "exp-7")),
+        ],
+    )
+    def test_ignores(self, publisher, n_clicks, value, data):
+        with pytest.raises(PreventUpdate):
+            cw.send_manual_setpoint(n_clicks, value, self.SLIDER, data)
+        publisher.publish.assert_not_called()
+
+    def test_restores_button(self):
+        assert cw.restore_send_button(1) == (
+            cw.SEND_LABEL,
+            cw.SEND_COLOR,
+            False,
+            True,
+        )
+
+    def test_restore_ignores_reset_timer(self):
+        # n_intervals is set back to 0 when sending
+        with pytest.raises(PreventUpdate):
+            cw.restore_send_button(0)
 
 
 class TestManualValues:
@@ -325,5 +436,55 @@ class TestManualValues:
 
     def test_update_skips_unknown_values(self):
         data = self.store(**{self.FURNACE: self.instrument("temperature", 24.5, {})})
-        out = cw.update_control_component(data, {"index": "furnace/temperature"})
-        assert out == (24.5, no_update)
+        out = cw.update_control_component(
+            data, {"index": "furnace/temperature"}, 0, 100
+        )
+        assert out == (24.5, cw.TRACK_COLOR, "Measurement: 24.5", "Setpoint: N/A")
+
+    def test_update_shows_setpoint(self):
+        data = self.store(
+            **{self.FURNACE: self.instrument("temperature", 24.5, {"temperature": 25})}
+        )
+        value, color, measurement, setpoint = cw.update_control_component(
+            data, {"index": "furnace/temperature"}, 0, 100
+        )
+        assert value == 24.5
+        assert color == cw.gauge_color(0, 100, 25)
+        assert measurement == "Measurement: 24.5"
+        assert setpoint == "Setpoint: 25"
+
+    def test_update_without_measurement(self):
+        data = self.store(
+            **{self.FURNACE: self.instrument("temperature", None, {"temperature": 25})}
+        )
+        value, *_ = cw.update_control_component(
+            data, {"index": "furnace/temperature"}, 0, 100
+        )
+        assert value is no_update
+
+
+class TestGaugeColor:
+    def test_no_setpoint(self):
+        assert cw.gauge_color(0, 100, None) == cw.TRACK_COLOR
+
+    @pytest.mark.parametrize(
+        "setpoint, ranges",
+        [
+            (
+                50,
+                {
+                    cw.TRACK_COLOR: [0, 49],
+                    cw.SETPOINT_COLOR: [49, 51],
+                    cw.TRACK_COLOR_AFTER: [51, 100],
+                },
+            ),
+            # Kept within the range at its ends, covering the whole track
+            (0, {cw.SETPOINT_COLOR: [0, 2], cw.TRACK_COLOR_AFTER: [2, 100]}),
+            (-10, {cw.SETPOINT_COLOR: [0, 2], cw.TRACK_COLOR_AFTER: [2, 100]}),
+            (100, {cw.TRACK_COLOR: [0, 98], cw.SETPOINT_COLOR: [98, 100]}),
+        ],
+    )
+    def test_marks_setpoint(self, setpoint, ranges):
+        color = cw.gauge_color(0, 100, setpoint)
+        assert color["gradient"] is False
+        assert color["ranges"] == {k: pytest.approx(v) for k, v in ranges.items()}

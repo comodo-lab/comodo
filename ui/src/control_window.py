@@ -10,6 +10,7 @@ from dash import (
     no_update,
     ctx,
     MATCH,
+    ALL,
     clientside_callback,
 )
 import dash_bootstrap_components as dbc
@@ -69,16 +70,9 @@ def get_control_panel(params=[]):
                     ),
                     dbc.Col(
                         [
+                            # Enabled by update_manual_toggle while the experiment is paused
                             dbc.Button(
-                                # Disabled until instruments support manual control
-                                toggle_label
-                                + [
-                                    html.Small(
-                                        "(coming soon...)",
-                                        className="text-muted",
-                                        style={"textTransform": "none"},
-                                    )
-                                ],
+                                toggle_label,
                                 color=toggle_color,
                                 id="manual-control-toggle",
                                 n_clicks=0,
@@ -127,16 +121,47 @@ def manual_toggle(is_open):
     Output("manual-control-collapse", "is_open"),
     Output("manual-control-toggle", "children"),
     Output("manual-control-toggle", "color"),
+    Output({"type": "control-slider", "index": ALL}, "value"),
     Input("manual-control-toggle", "n_clicks"),
     State("manual-control-collapse", "is_open"),
+    State("heartbeat-store", "data"),
+    State({"type": "control-slider", "index": ALL}, "id"),
     prevent_initial_call=True,
 )
-def toggle_manual_control(n_clicks, is_open):
+def toggle_manual_control(n_clicks, is_open, data, slider_ids):
+    """
+    Opens or closes the manual control panel. When opened, its sliders start at the current setpoints.
+    """
     # Fires when the tab is rendered, as prevent_initial_call does not apply
     # to inputs inserted by another callback (render_page)
     if not n_clicks:
         raise PreventUpdate
-    return not is_open, *manual_toggle(not is_open)
+    values = [no_update] * len(slider_ids)
+    if not is_open:
+        setpoints = [manual_values(data, s["index"])[1] for s in slider_ids]
+        values = [no_update if v is None else v for v in setpoints]
+    return not is_open, *manual_toggle(not is_open), values
+
+
+@callback(
+    Output("manual-control-toggle", "disabled"),
+    Output("manual-control-collapse", "is_open", allow_duplicate=True),
+    Output("manual-control-toggle", "children", allow_duplicate=True),
+    Output("manual-control-toggle", "color", allow_duplicate=True),
+    Input("heartbeat-store", "data"),
+    State("manual-control-collapse", "is_open"),
+    prevent_initial_call=True,
+)
+def update_manual_toggle(data, is_open):
+    """
+    Enables manual control only while the experiment is paused (see hb.experiment_paused),
+    and closes the panel when it no longer is (e.g. resumed).
+    """
+    if hb.experiment_paused(data):
+        return False, no_update, no_update, no_update
+    if is_open:
+        return True, False, *manual_toggle(False)
+    return True, no_update, no_update, no_update
 
 
 @callback(
@@ -440,7 +465,14 @@ def get_manual_panel(params=[]):
     control_rows = [
         dbc.Row(html.Hr(className="border-warning border-2 opacity-100 mt-2")),
         dbc.Row(html.H2("Manual Control Window", className="mt-2")),
-        dbc.Row(html.P("Last update: N/A", id="control-last-update")),
+        dbc.Row(
+            html.P(
+                "Setpoints are sent straight to the instruments and setpoint controllers, "
+                "which only set them while the experiment is paused. "
+                "They are kept until the next setpoint of the experiment, once resumed.",
+                className="text-muted",
+            )
+        ),
     ]
 
     for param in params:
@@ -471,8 +503,8 @@ def get_manual_panel(params=[]):
 
 def get_control_component(param_name=None, min_val=0, max_val=100, step=1):
     """
-    Returns the control component for the experiment designer.
-    Includes a slider and a readout for current setpoint and actual value.
+    Returns the manual control row of a parameter: a gauge with its measurement and setpoint,
+    their readings, and a slider (with its number input) to send a new setpoint.
     """
     if param_name is None:
         return html.Div(
@@ -482,35 +514,118 @@ def get_control_component(param_name=None, min_val=0, max_val=100, step=1):
             id="control-component-no-param",
         )
 
+    def component_id(kind):
+        return {"type": f"control-{kind}", "index": param_name}
+
     control_component = dbc.Container(
         [
             dbc.Row(
                 [
                     dbc.Col(
+                        daq.Gauge(
+                            id=component_id("gauge"),
+                            min=min_val,
+                            max=max_val,
+                            value=min_val,
+                            color=gauge_color(min_val, max_val, None),
+                            size=GAUGE_SIZE,
+                        ),
+                        width=3,
+                    ),
+                    dbc.Col(
+                        [
+                            html.Div(
+                                "Measurement: N/A",
+                                id=component_id("measurement"),
+                                className="fs-5",
+                                style={"color": MEASUREMENT_COLOR},
+                            ),
+                            html.Div(
+                                "Setpoint: N/A",
+                                id=component_id("setpoint"),
+                                className="fs-5",
+                                style={"color": SETPOINT_COLOR},
+                            ),
+                        ],
+                        width=2,
+                    ),
+                    # After a gap. The slider has its own number input (allow_direct_input)
+                    dbc.Col(
                         dcc.Slider(
-                            id={"type": "control-slider", "index": param_name},
+                            id=component_id("slider"),
                             min=min_val,
                             max=max_val,
                             step=step,
                             value=(min_val + max_val) // 2,
-                            tooltip={"placement": "bottom", "always_visible": True},
+                            marks=None,
+                            tooltip={"placement": "bottom", "always_visible": False},
                         ),
+                        width={"size": 4, "offset": 1},
                     ),
                     dbc.Col(
-                        daq.Gauge(
-                            id={"type": "control-gauge", "index": param_name},
-                            min=min_val,
-                            max=max_val,
-                            value=(min_val + max_val) // 2,
-                        ),
-                        width=4,
+                        [
+                            # Wide enough for e.g. "Sent 12345" on one line
+                            dbc.Button(
+                                SEND_LABEL,
+                                id=component_id("set"),
+                                color=SEND_COLOR,
+                                className="w-100 text-nowrap",
+                            ),
+                            # Restores the button a while after sending (see send_manual_setpoint)
+                            dcc.Interval(
+                                id=component_id("sent-timer"),
+                                interval=SENT_DISPLAY_MS,
+                                max_intervals=1,
+                                disabled=True,
+                            ),
+                        ],
+                        width=2,
                     ),
-                ]
+                ],
+                align="center",
             )
         ]
     )
 
     return control_component
+
+
+GAUGE_SIZE = 150
+SEND_LABEL = "Send"
+SEND_COLOR = "info"  # Blue in the Lux theme (its primary is near-black)
+# How long the send button shows what was sent, disabled, before it can be used again
+SENT_DISPLAY_MS = 3000
+MEASUREMENT_COLOR = "black"
+SETPOINT_COLOR = "#0d6efd"  # Bootstrap's primary blue
+TRACK_COLOR = "#dee2e6"
+# The track after the setpoint, as the gauge's colour ranges are keyed by colour
+TRACK_COLOR_AFTER = "#dee2e7"
+# Width of the setpoint's mark on the gauge's track, as a fraction of its range
+SETPOINT_MARK_WIDTH = 0.02
+
+
+def gauge_color(min_val, max_val, setpoint):
+    """
+    The colour of the gauge's track, with the setpoint marked on it (if known),
+    as the gauge has a single needle, for the measurement.
+    The gauge needs its colour ranges to cover its whole track, one range per colour.
+    """
+    if setpoint is None:
+        return TRACK_COLOR
+    width = (max_val - min_val) * SETPOINT_MARK_WIDTH
+    # Kept within the range, so it stays visible at its ends
+    low = min(max(setpoint - width / 2, min_val), max_val - width)
+    high = low + width
+    ranges = {SETPOINT_COLOR: [low, high]}
+    if low > min_val:
+        ranges[TRACK_COLOR] = [min_val, low]
+    if high < max_val:
+        ranges[TRACK_COLOR_AFTER] = [high, max_val]
+    return {"gradient": False, "ranges": ranges}
+
+
+def reading(value):
+    return "N/A" if value is None else f"{value:.4g}"
 
 
 def manual_values(data, param_name):
@@ -539,16 +654,71 @@ def manual_values(data, param_name):
 
 @callback(
     Output({"type": "control-gauge", "index": MATCH}, "value"),
-    Output({"type": "control-slider", "index": MATCH}, "value"),
+    Output({"type": "control-gauge", "index": MATCH}, "color"),
+    Output({"type": "control-measurement", "index": MATCH}, "children"),
+    Output({"type": "control-setpoint", "index": MATCH}, "children"),
     Input("heartbeat-store", "data"),
     State({"type": "control-slider", "index": MATCH}, "id"),
+    State({"type": "control-slider", "index": MATCH}, "min"),
+    State({"type": "control-slider", "index": MATCH}, "max"),
 )
-def update_control_component(data, slider_id):
+def update_control_component(data, slider_id, min_val, max_val):
     """
-    Shows the latest measurement (gauge) and setpoint (slider) of the parameter.
+    Shows the latest measurement (needle) and setpoint (mark on the track) of the parameter on its gauge,
+    and both as text.
+    The slider is left alone, as it holds the value to send.
     """
     measurement, setpoint = manual_values(data, slider_id["index"])
     return (
         no_update if measurement is None else measurement,
-        no_update if setpoint is None else setpoint,
+        gauge_color(min_val, max_val, setpoint),
+        f"Measurement: {reading(measurement)}",
+        f"Setpoint: {reading(setpoint)}",
     )
+
+
+def manual_setpoint_topic(param_name):
+    return f"ui/manual_control/instruments/{param_name}/setpoint"
+
+
+@callback(
+    Output({"type": "control-set", "index": MATCH}, "children"),
+    Output({"type": "control-set", "index": MATCH}, "color"),
+    Output({"type": "control-set", "index": MATCH}, "disabled"),
+    Output({"type": "control-sent-timer", "index": MATCH}, "disabled"),
+    Output({"type": "control-sent-timer", "index": MATCH}, "n_intervals"),
+    Input({"type": "control-set", "index": MATCH}, "n_clicks"),
+    State({"type": "control-slider", "index": MATCH}, "value"),
+    State({"type": "control-slider", "index": MATCH}, "id"),
+    State("heartbeat-store", "data"),
+    prevent_initial_call=True,
+)
+def send_manual_setpoint(n_clicks, value, slider_id, data):
+    """
+    Sends the slider's value straight to the instrument (or setpoint controller) of the parameter,
+    which only sets it while the experiment is paused.
+    The button then shows what was sent, disabled, until its timer restores it (restore_send_button).
+    """
+    if not n_clicks or value is None or not hb.experiment_paused(data):
+        raise PreventUpdate
+    MQTTPublisher.get_instance().publish(
+        manual_setpoint_topic(slider_id["index"]), json.dumps({"value": value})
+    )
+    return f"Sent {value}", "success", True, False, 0
+
+
+@callback(
+    Output({"type": "control-set", "index": MATCH}, "children", allow_duplicate=True),
+    Output({"type": "control-set", "index": MATCH}, "color", allow_duplicate=True),
+    Output({"type": "control-set", "index": MATCH}, "disabled", allow_duplicate=True),
+    Output(
+        {"type": "control-sent-timer", "index": MATCH}, "disabled", allow_duplicate=True
+    ),
+    Input({"type": "control-sent-timer", "index": MATCH}, "n_intervals"),
+    prevent_initial_call=True,
+)
+def restore_send_button(n_intervals):
+    """Restores the send button once the time showing what was sent is up."""
+    if not n_intervals:
+        raise PreventUpdate
+    return SEND_LABEL, SEND_COLOR, False, True

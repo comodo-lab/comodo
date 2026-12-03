@@ -34,7 +34,7 @@ def get_log_window():
         [
             html.P(
                 "Errors published by the controller, instruments and other components, "
-                "and experiment start, pause, resume and stop messages, since the UI started "
+                "experiment start, pause, resume and stop messages, and manual setpoints, since the UI started "
                 f"(up to the latest {lb.MAX_ENTRIES}).",
                 className="text-muted",
             ),
