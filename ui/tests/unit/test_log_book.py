@@ -159,6 +159,23 @@ class TestLogBook:
             }
         ]
 
+    @pytest.mark.parametrize(
+        "command, action", [("pause", "paused"), ("resume", "activated")]
+    )
+    def test_manual_spc_pause(self, monkeypatch, command, action):
+        receive(
+            f"ui/manual_control/setpoint_controllers/a-b--c-d/{command}",
+            {"experiment_id": "exp-7"},
+            100,
+            monkeypatch,
+        )
+        entry = lb.snapshot()["entries"][0]
+        assert entry["type"] == "event"
+        assert entry["code"] == "ui/manual_control"
+        assert entry["message"] == (
+            f"Setpoint controller a-b--c-d {action} by hand (experiment exp-7)."
+        )
+
     def test_event_with_invalid_payload(self, monkeypatch):
         receive("controller/command/stop", "not json", 100, monkeypatch)
         assert lb.snapshot()["entries"][0]["message"] == "Stopping experiment None."

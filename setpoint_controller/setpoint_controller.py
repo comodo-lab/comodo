@@ -262,6 +262,8 @@ class SetpointController:
                 f"instruments/{sensor_instrument}/{sensor_variable}/setpoint",
                 f"instruments/{sensor_instrument}/{sensor_variable}/measurement",
                 f"ui/manual_control/instruments/{sensor_instrument}/{sensor_variable}/setpoint",
+                f"ui/manual_control/setpoint_controllers/{spc_id}/pause",
+                f"ui/manual_control/setpoint_controllers/{spc_id}/resume",
                 f"setpoint_controllers/{spc_id}/configure",
                 "controller/command/start",
                 "controller/event/end",
@@ -366,7 +368,7 @@ class SetpointController:
             print(f"Reset. Moving to default setpoint: {spc.default_setpoint}")
             return
 
-        if msg.topic.startswith("ui/manual_control/"):
+        if msg.topic.startswith("ui/manual_control/instruments/"):
             setpoint = message.get("value")
             if spc.state.controller_paused:
                 print(f"Manual setpoint received: {setpoint}.")
@@ -402,17 +404,33 @@ class SetpointController:
         elif msg.topic == "controller/command/start":
             spc.state.experiment_id = message["experiment_id"]
             print(f"Experiment started: {spc.state.experiment_id}")
-        elif msg.topic in ["controller/command/pause", "controller/command/resume"]:
+        elif msg.topic in [
+            "controller/command/pause",
+            "controller/command/resume",
+            f"ui/manual_control/setpoint_controllers/{spc.spc_id}/pause",
+            f"ui/manual_control/setpoint_controllers/{spc.spc_id}/resume",
+        ]:
+            # Pausing or resuming the experiment, or this spc by hand while the experiment is paused
+            manual = msg.topic.startswith("ui/manual_control/")
             exp_id = message.get("experiment_id")
             if exp_id != spc.state.experiment_id:
                 print(
                     f"Received {msg.topic} for experiment {exp_id}, "
                     f"but current experiment is {spc.state.experiment_id}. Ignoring..."
                 )
-            elif msg.topic == "controller/command/pause":
-                spc.state.controller_paused = True
-                if spc.disable_on_pause:
-                    print(f"Experiment {exp_id} paused, pausing spc {spc.spc_id}.")
+            elif manual and not spc.state.controller_paused:
+                print(
+                    f"WARNING: Received {msg.topic}, but experiment {exp_id} is not paused. "
+                    "Manual control is only allowed while paused. Ignoring..."
+                )
+            elif msg.topic.endswith("/pause"):
+                if not manual:
+                    spc.state.controller_paused = True
+                if manual or spc.disable_on_pause:
+                    if manual:
+                        print(f"Spc {spc.spc_id} paused through manual control.")
+                    else:
+                        print(f"Experiment {exp_id} paused, pausing spc {spc.spc_id}.")
                     spc.state.paused = True
                 else:
                     print(
@@ -420,9 +438,13 @@ class SetpointController:
                         f"spc {spc.spc_id} still active (disable_on_pause is false)."
                     )
             else:
-                spc.state.controller_paused = False
+                if not manual:
+                    spc.state.controller_paused = False
                 if spc.state.paused:
-                    print(f"Experiment {exp_id} resumed, spc {spc.spc_id} active.")
+                    if manual:
+                        print(f"Spc {spc.spc_id} activated through manual control.")
+                    else:
+                        print(f"Experiment {exp_id} resumed, spc {spc.spc_id} active.")
                     spc.state.paused = False
                     spc.pid.reset_time()
         elif msg.topic in ["controller/event/end", "controller/command/stop"]:

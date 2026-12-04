@@ -178,6 +178,11 @@ class TestSpcRegulating:
     def test_from_status(self, status, expected):
         assert hb.spc_regulating(self.data(status), self.SPC) is expected
 
+    def test_state(self):
+        assert hb.spc_state(self.data("paused"), self.SPC) == {"status": "paused"}
+        assert hb.spc_state(self.data("paused", stale=True), self.SPC) is None
+        assert hb.spc_state(None, self.SPC) is None
+
     def test_no_or_stale_heartbeat(self):
         assert hb.spc_regulating(self.data(), self.SPC) is False
         assert hb.spc_regulating(self.data("adjusting", stale=True), self.SPC) is False

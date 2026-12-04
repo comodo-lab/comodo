@@ -12,7 +12,8 @@ from collections import deque
 from utils.mqtt_clients import MQTTClient
 
 ERROR_TOPIC = "error/#"
-# Setpoints set by hand, on ui/manual_control/instruments/<instrument>/<variable>/setpoint
+# Setpoints set by hand, on ui/manual_control/instruments/<instrument>/<variable>/setpoint,
+# and setpoint controllers paused or activated by hand, on ui/manual_control/setpoint_controllers/<id>/pause or /resume
 MANUAL_TOPIC = "ui/manual_control/#"
 # Lifecycle messages logged as events, with how to describe them from their payload
 EVENT_TOPICS = {
@@ -59,7 +60,19 @@ def on_message(client, msg, obj):
     if not isinstance(payload, dict):
         payload = {"code": "unknown", "message": raw}
 
-    if msg.topic.startswith("ui/manual_control/"):
+    if msg.topic.startswith("ui/manual_control/setpoint_controllers/"):
+        _, _, _, spc_id, command = msg.topic.split("/")
+        action = "paused" if command == "pause" else "activated"
+        entry = {
+            "type": "event",
+            "source": "ui",
+            "code": "ui/manual_control",
+            "message": (
+                f"Setpoint controller {spc_id} {action} by hand "
+                f"(experiment {payload.get('experiment_id')})."
+            ),
+        }
+    elif msg.topic.startswith("ui/manual_control/"):
         variable = "/".join(msg.topic.split("/")[3:5])
         entry = {
             "type": "event",

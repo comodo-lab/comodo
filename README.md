@@ -511,6 +511,7 @@ The main topics are:
 - `ui/start`, `ui/stop`, `ui/pause`, `ui/resume`, `ui/reset`: The UI asks the controller to start, stop, pause or resume an experiment, or to reset the instruments and setpoint controllers.
 - `ui/manual_control/instruments/<instrument>/<variable>/setpoint`: Setpoints set by hand from the UI, straight to the instruments and setpoint controllers,
   which only act on them while the experiment is paused (so manual control doesn't depend on the controller).
+- `ui/manual_control/setpoint_controllers/<id>/pause` and `.../resume`: Pause or activate a setpoint controller while the experiment is paused.
 - `controller/command/...`, `controller/event/...`: The experiment life cycle, published by the controller (e.g. `controller/command/start`, `controller/event/end`).
   Instruments and setpoint controllers listen to these to start and stop, and to `controller/command/reset`, which the controller publishes when it starts (or when asked by the UI), to go back to their defaults.
 - `controller/heartbeat`: The controller's health and state, watched by the controller and firmware's watchdogs (to safely stop the system if the controller goes quiet), and shown in the UI.

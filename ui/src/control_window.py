@@ -509,9 +509,10 @@ def get_control_component(param):
     the sensor's slider (while it is regulating), or the same controls for its actuator (otherwise),
     see update_control_modes.
     """
-    readout = readout_cols(param, widths=(3, 2))
-    controls = control_cols(param, slider_width={"size": 4, "offset": 1})
     spc_id = param.get("spc")
+    extra = [] if spc_id is None else [spc_button(spc_id)]
+    readout = readout_cols(param, widths=(3, 2), extra=extra)
+    controls = control_cols(param, slider_width={"size": 4, "offset": 1})
     if spc_id is None:
         return dbc.Container(
             dbc.Row(readout + controls, align="center"), className=ROW_SPACING
@@ -559,8 +560,8 @@ def mode_id(spc_id, role):
     return {"type": "control-mode", "index": spc_id, "role": role}
 
 
-def readout_cols(param, widths, gauge_size=None):
-    """The gauge (measurement and setpoint) and readings of a parameter."""
+def readout_cols(param, widths, gauge_size=None, extra=()):
+    """The gauge (measurement and setpoint) and readings of a parameter, followed by any extra components."""
     name, min_val, max_val = param["name"], param.get("min", 0), param.get("max", 100)
     return [
         dbc.Col(
@@ -588,6 +589,7 @@ def readout_cols(param, widths, gauge_size=None):
                     className="fs-5",
                     style={"color": SETPOINT_COLOR},
                 ),
+                *extra,
             ],
             width=widths[1],
         ),
@@ -633,6 +635,81 @@ def control_cols(param, slider_width, send_width=2):
             style=GUTTER,
         ),
     ]
+
+
+def spc_button(spc_id):
+    """Pauses or activates the setpoint controller by hand (see update_spc_buttons)."""
+    return dbc.Button(
+        SPC_NO_HEARTBEAT[0],
+        id={"type": "control-spc", "index": spc_id},
+        color=SPC_NO_HEARTBEAT[1],
+        size="sm",
+        className="mt-2 text-nowrap",
+        disabled=True,
+    )
+
+
+# (label, color) of the setpoint controller's button
+SPC_PAUSE = ("Pause SPC", "warning")
+SPC_ACTIVATE = ("Activate SPC", "info")
+SPC_NO_HEARTBEAT = ("No SPC heartbeat", "secondary")
+
+
+def spc_command_topic(spc_id, command):
+    """Where to pause or resume a setpoint controller by hand: command is "pause" or "resume"."""
+    return f"ui/manual_control/setpoint_controllers/{spc_id}/{command}"
+
+
+@callback(
+    Output({"type": "control-spc", "index": ALL}, "children"),
+    Output({"type": "control-spc", "index": ALL}, "color"),
+    Output({"type": "control-spc", "index": ALL}, "disabled"),
+    Input("heartbeat-store", "data"),
+    State({"type": "control-spc", "index": ALL}, "id"),
+)
+def update_spc_buttons(data, button_ids):
+    """
+    Each setpoint controller's button pauses it while it is regulating, and activates it while paused,
+    from its heartbeat. Disabled without one, as there is nothing to act on.
+    """
+    labels, colors, disabled = [], [], []
+    for button in button_ids:
+        status = hb.spc_status(data, button["index"])
+        if status is None:
+            label, color = SPC_NO_HEARTBEAT
+        else:
+            label, color = SPC_ACTIVATE if status == "paused" else SPC_PAUSE
+        labels.append(label)
+        colors.append(color)
+        disabled.append(status is None)
+    return labels, colors, disabled
+
+
+@callback(
+    Output({"type": "control-spc", "index": MATCH}, "disabled", allow_duplicate=True),
+    Input({"type": "control-spc", "index": MATCH}, "n_clicks"),
+    State({"type": "control-spc", "index": MATCH}, "id"),
+    State("heartbeat-store", "data"),
+    prevent_initial_call=True,
+)
+def toggle_spc(n_clicks, button_id, data):
+    """
+    Pauses the setpoint controller if it is regulating, or activates it if paused,
+    straight on the setpoint controller, which only acts on it while the experiment is paused.
+    It is sent with the setpoint controller's experiment id, which it checks as for the experiment's pause and resume.
+    The button is disabled until the next heartbeat update, to prevent double clicks.
+    """
+    spc_id = button_id["index"]
+    state = hb.spc_state(data, spc_id) or {}
+    experiment_id = state.get("experiment_id")
+    if not n_clicks or experiment_id is None or not hb.experiment_paused(data):
+        raise PreventUpdate
+    command = "resume" if state.get("status") == "paused" else "pause"
+    MQTTPublisher.get_instance().publish(
+        spc_command_topic(spc_id, command),
+        json.dumps({"experiment_id": experiment_id}),
+    )
+    return True
 
 
 HIDDEN = {"display": "none"}

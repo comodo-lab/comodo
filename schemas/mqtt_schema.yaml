@@ -704,6 +704,32 @@ channels:
             value:
               type: number
 
+  manualSpcPause:
+    address: ui/manual_control/setpoint_controllers/+/pause
+    messages:
+      manualSpcPause:
+        payload:
+          type: object
+          additionalProperties: false
+          required:
+            - experiment_id
+          properties:
+            experiment_id:
+              type: string
+
+  manualSpcResume:
+    address: ui/manual_control/setpoint_controllers/+/resume
+    messages:
+      manualSpcResume:
+        payload:
+          type: object
+          additionalProperties: false
+          required:
+            - experiment_id
+          properties:
+            experiment_id:
+              type: string
+
   instrumentMeasurement:
     address: instruments/+/+/measurement
     messages:

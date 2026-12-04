@@ -294,6 +294,8 @@ class Test_SetpointController_init:
                 "instruments/I1/A/setpoint",
                 "instruments/I1/A/measurement",
                 "ui/manual_control/instruments/I1/A/setpoint",
+                "ui/manual_control/setpoint_controllers/I1-A--I2-B/pause",
+                "ui/manual_control/setpoint_controllers/I1-A--I2-B/resume",
                 "setpoint_controllers/I1-A--I2-B/configure",
                 "controller/command/start",
                 "controller/event/end",
@@ -1052,6 +1054,117 @@ class Test_on_manual_setpoint_message:
             "WARNING: Received manual setpoint 30.0, but experiment exp-123 is not paused. "
             "Manual control is only allowed while paused. Ignoring..."
         ) in captured.out
+
+
+class Test_on_manual_pause_message:
+
+    @pytest.fixture
+    def ompm_mocks(self, mock_spc, mqtt_mocks, mqtt_validator_mocks):
+        def make_msg(command, experiment_id="exp-123"):
+            return MockMessage(
+                f"ui/manual_control/setpoint_controllers/{mock_spc.spc_id}/{command}",
+                json.dumps({"experiment_id": experiment_id}),
+            )
+
+        mock_spc.state.experiment_id = "exp-123"
+        mock_spc.state.controller_paused = True
+        return {
+            "client": Mock(),
+            "spc": mock_spc,
+            "publisher": mqtt_mocks["publisher_instance"],
+            "make_msg": make_msg,
+        }
+
+    @pytest.mark.parametrize("disable_on_pause", [True, False])
+    def test_pauses(self, ompm_mocks, capsys, disable_on_pause):
+        mock_spc = ompm_mocks["spc"]
+        mock_spc.disable_on_pause = disable_on_pause
+
+        msg = ompm_mocks["make_msg"]("pause")
+        SetpointController.on_message(ompm_mocks["client"], msg, mock_spc)
+
+        assert mock_spc.state.paused is True
+        assert mock_spc.state.controller_paused is True
+        ompm_mocks["publisher"].publish.assert_not_called()
+        captured = capsys.readouterr()
+        assert "Spc I1-A--I2-B paused through manual control." in captured.out
+
+    def test_activates(self, ompm_mocks, capsys):
+        mock_spc = ompm_mocks["spc"]
+        mock_spc.state.paused = True
+
+        msg = ompm_mocks["make_msg"]("resume")
+        SetpointController.on_message(ompm_mocks["client"], msg, mock_spc)
+
+        assert mock_spc.state.paused is False
+        mock_spc.pid.reset_time.assert_called_once_with()
+        assert mock_spc.state.controller_paused is True
+        captured = capsys.readouterr()
+        assert "Spc I1-A--I2-B activated through manual control." in captured.out
+
+    def test_activating_an_active_spc_keeps_its_time(self, ompm_mocks):
+        mock_spc = ompm_mocks["spc"]
+
+        msg = ompm_mocks["make_msg"]("resume")
+        SetpointController.on_message(ompm_mocks["client"], msg, mock_spc)
+
+        assert mock_spc.state.paused is False
+        assert mock_spc.state.controller_paused is True
+        mock_spc.pid.reset_time.assert_not_called()
+
+    @pytest.mark.parametrize("command, paused", [("pause", False), ("resume", True)])
+    def test_ignored_unless_experiment_paused(
+        self, ompm_mocks, capsys, command, paused
+    ):
+        mock_spc = ompm_mocks["spc"]
+        mock_spc.state.controller_paused = False
+        mock_spc.state.paused = paused
+
+        msg = ompm_mocks["make_msg"](command)
+        SetpointController.on_message(ompm_mocks["client"], msg, mock_spc)
+
+        assert mock_spc.state.paused is paused
+        assert mock_spc.state.controller_paused is False
+        mock_spc.pid.reset_time.assert_not_called()
+        captured = capsys.readouterr()
+        assert (
+            f"WARNING: Received ui/manual_control/setpoint_controllers/I1-A--I2-B/{command}, "
+            "but experiment exp-123 is not paused. "
+            "Manual control is only allowed while paused. Ignoring..."
+        ) in captured.out
+
+    @pytest.mark.parametrize("command, paused", [("pause", False), ("resume", True)])
+    def test_ignores_other_experiment(self, ompm_mocks, capsys, command, paused):
+        mock_spc = ompm_mocks["spc"]
+        mock_spc.state.paused = paused
+
+        msg = ompm_mocks["make_msg"](command, experiment_id="exp-456")
+        SetpointController.on_message(ompm_mocks["client"], msg, mock_spc)
+
+        assert mock_spc.state.paused is paused
+        assert mock_spc.state.controller_paused is True
+        mock_spc.pid.reset_time.assert_not_called()
+        captured = capsys.readouterr()
+        assert (
+            f"Received ui/manual_control/setpoint_controllers/I1-A--I2-B/{command} "
+            "for experiment exp-456, but current experiment is exp-123. Ignoring..."
+        ) in captured.out
+
+    def test_resume_activates_it(self, ompm_mocks):
+        mock_spc = ompm_mocks["spc"]
+        mock_spc.disable_on_pause = False
+        SetpointController.on_message(
+            ompm_mocks["client"], ompm_mocks["make_msg"]("pause"), mock_spc
+        )
+
+        msg = MockMessage(
+            "controller/command/resume",
+            json.dumps({"experiment_id": "exp-123", "source": "ui"}),
+        )
+        SetpointController.on_message(ompm_mocks["client"], msg, mock_spc)
+
+        assert mock_spc.state.paused is False
+        mock_spc.pid.reset_time.assert_called_once_with()
 
 
 class Test_on_controller_reset_message:

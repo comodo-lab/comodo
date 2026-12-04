@@ -13,6 +13,8 @@ and shows the state of the stack from the heartbeats and errors published by eac
     - [Operation](#operation)
   - [Saved settings](#saved-settings)
   - [Starting and stopping an experiment](#starting-and-stopping-an-experiment)
+  - [Manual control](#manual-control)
+  - [Resetting the instruments](#resetting-the-instruments)
   - [MQTT topics](#mqtt-topics)
   - [Configuration](#configuration)
   - [Code structure](#code-structure)
@@ -91,6 +93,8 @@ For the same reason, the UI tells whether the experiment is paused from the cont
 For a setpoint controller's sensor, its gauge and readings are always shown. While the setpoint controller is regulating, its slider sets the sensor's setpoint.
 Otherwise (it is paused, e.g. with `disable_on_pause`, or has no heartbeat), nothing drives its actuator,
 so the slider is replaced by the actuator's own gauge, readings, slider and **Send**, to set it directly.
+Under the sensor's readings, a button can be used to pause (or activate) the setpoint controller.
+Resuming the experiment activates every setpoint controller.
 
 The panel closes when the experiment is resumed, and the manual setpoints are kept until the experiment's next setpoint.
 
@@ -109,6 +113,7 @@ And publishes to:
 - `ui/start` and `ui/stop`: To start and stop experiments.
 - `ui/pause` and `ui/resume`: To pause and resume them.
 - `ui/manual_control/instruments/<instrument>/<variable>/setpoint`: To set a variable by hand while paused.
+- `ui/manual_control/setpoint_controllers/<id>/pause` and `.../resume`: To pause or activate a setpoint controller by hand while paused.
 - `ui/reset`: To reset the instruments and setpoint controllers.
 - `error/ui`: If the experiment settings are invalid when starting an experiment.
 

@@ -54,6 +54,7 @@ In the topics below, `SENSOR` and `ACTUATOR` are `instrument_name/variable_name`
 The controller subscribes to the following MQTT topics:
 - `instruments/SENSOR/setpoint`: The desired setpoint for the external sensor (sent by the experiment controller).
 - `ui/manual_control/instruments/SENSOR/setpoint`: A setpoint for the external sensor set by hand from the UI, only used while the experiment is paused.
+- `ui/manual_control/setpoint_controllers/SPC_ID/pause` and `.../resume`: `{"experiment_id": ...}`, to pause or activate the controller from the UI while that experiment is paused.
 - `instruments/SENSOR/measurement`: The current measurements from the external sensor.
 - `setpoint_controllers/SPC_ID/configure`: Live configuration, with any of:
   - `experiment_id`: The id of the current experiment.
@@ -90,7 +91,10 @@ And publishes to:
   When resumed, the PID carries on from where it was, without integrating the time it was paused, and the status goes back to `adjusting`.
   Ending, stopping or resetting the experiment also ends the pause.
 - While its experiment is paused (whether the controller itself is or not), the sensor's setpoint can be set by hand (`ui/manual_control/instruments/SENSOR/setpoint`).
-  Otherwise, manual setpoints are ignored with a warning. With `disable_on_pause` set to `true`, the new setpoint is only regulated to once the controller is no longer paused.
+  It can also be paused or activated from the UI (`ui/manual_control/setpoint_controllers/SPC_ID/pause` and `.../resume`).
+  This allows for manual control using the spc, or setting the actuator directly.
+  Resuming the experiment activates it, whether it was paused with the experiment or by hand.
+  While the experiment isn't paused, manual setpoints and pauses are ignored with a warning.
 - If an invalid message is received, the status is set to `error`, until the next measurement is processed (back to `paused` if paused).
 
 ## Operation

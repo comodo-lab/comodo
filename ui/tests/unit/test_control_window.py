@@ -582,3 +582,67 @@ class TestControlModes:
 )
 def test_reading(value, text):
     assert cw.reading(value) == text
+
+
+class TestSpcButton:
+    SPC = "pressure-pressure--mass_flow-mass_flow"
+    BUTTON = {"type": "control-spc", "index": SPC}
+
+    def data(self, status=None, controller="paused", experiment_id="exp-7"):
+        data = heartbeats(controller, "exp-7")
+        if status is not None:
+            data["heartbeats"][f"setpoint_controllers/{self.SPC}/heartbeat"] = {
+                "payload": {
+                    "state": {"status": status, "experiment_id": experiment_id}
+                },
+                "received": NOW,
+            }
+        return data
+
+    @pytest.mark.parametrize(
+        "status, label, color, disabled",
+        [
+            ("adjusting", *cw.SPC_PAUSE, False),
+            ("paused", *cw.SPC_ACTIVATE, False),
+            (None, *cw.SPC_NO_HEARTBEAT, True),
+        ],
+    )
+    def test_follows_heartbeat(self, status, label, color, disabled):
+        out = cw.update_spc_buttons(self.data(status), [self.BUTTON])
+        assert out == ([label], [color], [disabled])
+
+    @pytest.fixture
+    def publisher(self, monkeypatch):
+        mock = MagicMock()
+        monkeypatch.setattr(cw.MQTTPublisher, "get_instance", lambda: mock)
+        return mock
+
+    @pytest.mark.parametrize(
+        "status, command", [("adjusting", "pause"), ("paused", "resume")]
+    )
+    def test_toggles(self, publisher, status, command):
+        assert cw.toggle_spc(1, self.BUTTON, self.data(status)) is True
+        publisher.publish.assert_called_once_with(
+            f"ui/manual_control/setpoint_controllers/{self.SPC}/{command}",
+            json.dumps({"experiment_id": "exp-7"}),
+        )
+
+    @pytest.mark.parametrize(
+        "n_clicks, status, controller, experiment_id",
+        [
+            (None, "adjusting", "paused", "exp-7"),
+            (1, None, "paused", "exp-7"),
+            (1, "adjusting", "running", "exp-7"),
+            # Not in an experiment
+            (1, "adjusting", "paused", None),
+        ],
+    )
+    def test_ignores(self, publisher, n_clicks, status, controller, experiment_id):
+        data = self.data(status, controller, experiment_id)
+        with pytest.raises(PreventUpdate):
+            cw.toggle_spc(n_clicks, self.BUTTON, data)
+        publisher.publish.assert_not_called()
+
+    def test_in_the_spc_row(self):
+        panel = cw.get_manual_panel(TestControlModes.PARAMS)
+        assert TestControlModes().ids(panel, "control-spc") == [self.BUTTON]
