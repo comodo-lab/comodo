@@ -28,20 +28,19 @@ bibliography: paper.bib
 # Summary
 
 `comodo` is a software stack that allows you to control, monitor, design and oversee laboratory experiments.
-Users can specify a desired experiment timeline and simply trigger its automatic execution and data gathering.
+Through a friendly web interface, users create a timeline for their expeirment and trigger its execution.
+The stack handles the delivery of the experiment; controlling, monitoring and reporting throughout. 
 
-It employs a distributed architecture;
-Users interact with the experiment via a web interface.
-A server-hosted controller module performs orchestration and executes the experiment;
-Edge-hardware-hosted firmware controls the instruments.
+`comodo` employs a distributed architecture:
+* Users interact with the experiment via a web interface
+* A central controller module performs orchestration and executes the experiment
+* Firmware modules running at the edge control individual instruments
 
-The components of `comodo` communicate with each other via MQTT messages, both for control and data exchange.
-This allows for automated recording of lab data and metadata, which we implement using influxdB.
-Since the data is recorded live, it can be easily queried and further processed.
+The components of `comodo` communicate with each other via MQTT messages, enabling distributed command and control, service monitoring and data exchange.
+All messages passing through the `comodo` network are recorded and timestamped, creating a detailed audit trail of experiments and allowing detailed reconstruction after the fact.
 
-The software stack is run and deployed using Docker Compose.
-This provides a repeatable, versionable setup, and makes it easy to run.
-It also enables the components to communicate internally.
+The software stack is run and deployed using Docker Compose, to enable the widest possible range of users, while maintianing strict modularity and reliablility. 
+This also provides a versionable, repeatable, setup process for users, in only a few steps, further automated using a central executable `comodo.sh`.
 
 # Statement of need
 
@@ -50,26 +49,21 @@ Despite this noble status, the reality of experimental undertaking can be unglam
 Early career researchers often spend long hours running experiments.
 Data is not always collected, let alone preserved, or analysed.
 The collection of metadata and provenance is not consistent and not widely practised.
-Many more hours are then spent trying to re-run an experiment to confirm a result.
 
-Many experiments are run manually, often through multiple manufacturer provided interfaces.
-When automation is implemented, it is often with scripts only useful for their specific setup.
-This tends to be very time consuming, it often results in duplicate work, and is rarely thoroughly tested or efficient.
+Many experiments are run manually, often through manufacturer provided interfaces.
+When automation is implemented, it is often with scripts which cannot be reused.
+This tends to be time consuming, results in duplicate work, and is rarely thoroughly tested.
+
 What's more important, it removes scientists from their primary purpose.
 
 `comodo` proposes a generalised framework for automating the running of laboratory experiments, using modern technologies and architectures.
-It is designed to be easily extendable and commune with the hardware used in bespoke experimental setups.
-At the same time, it is meant to completely take care of the control, automation, and data gathering layers.
-This greatly reduces the complexity and time needed to digitally enable any laboratory.
-As a result, it gives time back to the researchers to focus on designing experiments and interpreting results.
+It is designed to be easy to set up, easy to apply and easy to use.
+It removes the need for a user to write experiment command logic and handles instrument control and monitoring without user input.
+This reduces the complexity and time needed to digitally enable any laboratory, giving time back to researchers to focus on the experiments themselves and interpreting their results.
 
 # State of the field
 
 The automation of scientific experiments has been explored for several decades.
-As experimental setups become increasingly complex, there is a growing need for software that simplifies the integration of laboratory equipment.
-Being able to abstract hardware-specific interfaces and enable automation of experimental procedures becomes more and more important.
-
-Several approaches have emerged to address different aspects of this problem.
 
 At the instrument level, hardware abstraction layers provide common interfaces for interacting with equipment from different manufacturers.
 This allows experimental procedures to be developed independently of specific hardware implementations [PyVISA, QCoDeS, PyMeasure, PyLabRobot, Instrumental].
@@ -82,7 +76,7 @@ Similarly, orchestration tools allow researchers to define sequences of operatio
 These approaches address important individual aspects, but do not necessarily provide a complete infrastructure for controlling and automating scientific experiments.
 Such infrastructure must bring together hardware integration, experiment configuration, execution and coordination, data acquisition, user interaction and operational monitoring.
 
-A number of frameworks providing this more comprehensive functionality predate comodo.
+A number of frameworks providing this more comprehensive functionality predate `comodo`.
 Each adopts a different architectural approach and makes different trade-offs between flexibility, complexity and ease of use.
 
 [EPICS](https://github.com/epics-base/epics-base), for example, is a mature and widely used solution for generalised experiment control in scientific facilities.
@@ -153,14 +147,11 @@ Each of these can be run independently, allowing for flexible deployment options
 ## Configuration, flexibility and extensibility
 
 The stack is configured with a central configuration file which sets up the full runtime environment.
-This file uses yaml syntax and is intended to be set up by an experimental supervising figure.
-That is, it is only necessary to define this file once, on initial deployment.
-Its contents are validated by a schema, which prevents invalid configurations, adding robustness to the system.
+This file uses `yaml` syntax and is intended to be set up by the owner of an experiment.
 
-The central configuration file controls which instruments are expected and deployed.
-Instrument drivers/interfaces are spun-up based on this configuration.
-Each of these *instruments* are instances of a generic instrument class, to which the specific instrument functionality is added through the use of a plug-in architecture.
-This means that adding a new instrument is reduced to writing an instrument-specific plug-in, which only needs to define methods to read measurements or set setpoints to it.
+The central configuration file controls where firmware should be deployed and what instrument it should target.
+Each *instrument* instance is a generic firmware module, to which the specific instrument functionality is added through the use of a plug-in architecture.
+This means that adding a new instrument is reduced completely to writing methods to read and return measurements or set setpoints which arrive from the controller.
 
 Not only does this simplify the process of adding new instruments, but it also makes the system more robust.
 The core instrument functionality is maintained in a single, well-tested codebase, and only specialisation is running on top.
