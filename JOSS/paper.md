@@ -68,36 +68,20 @@ This reduces the complexity and time needed to digitally enable any laboratory, 
 
 The automation of scientific experiments has been explored for several decades.
 
-Hardware abstraction layers provide manufacturer-independent interfaces to interacting with equipment (
-  [PyVISA](https://github.com/pyvisa/pyvisa),
-  [QCoDeS](https://github.com/microsoft/Qcodes),
-  [PyMeasure](https://github.com/pymeasure/pymeasure),
-  [PyLabRobot](https://github.com/PyLabRobot/pylabrobot),
-  [Instrumental](https://github.com/mabuchilab/Instrumental)
-).
-At a higher level, efforts have focused on separating procedures from their execution (
-  [Autoprotocol](https://github.com/autoprotocol/autoprotocol-python),
-  [SiLA 2](https://gitlab.com/SiLA2/sila_base),
-  [Antha](https://github.com/Synthace-archive/antha-releases),
-  [XDL](https://gitlab.com/croningroup/chemputer/xdl)
-) to facilitate reproducibility and portability,
-or orchestrating sequences of operations and automate data acquisition and processing (
-  [HELAO](https://github.com/High-Throughput-Experimentation/helao-async),
-  [ChemOS](https://github.com/the-matter-lab/ChemOS),
-  [Clarity](https://github.com/RobAmos/osla),
-  [MAHOS](https://github.com/ToyotaCRDL/mahos)
-).
+Hardware abstraction layers provide manufacturer-independent interfaces to interacting with equipment [@pyvisa; @qcodes; @pymeasure; @pylabrobot; @instrumental].
+At a higher level, efforts have focused on separating procedures from their execution [@autoprotocol; @sila2; @antha; @xdl] to facilitate reproducibility and portability,
+or orchestrating sequences of operations and automate data acquisition and processing [@helao; @chemos; @clarity; @mahos].
 
 These approaches address important individual aspects, but do not necessarily provide a complete infrastructure for controlling and automating scientific experiments.
 Such infrastructure must bring together hardware integration, experiment configuration, execution and coordination, data acquisition, user interaction and operational monitoring.
 
 A number of frameworks providing this more comprehensive functionality predate `comodo`.
 Each adopts a different architectural approach and makes different trade-offs between flexibility, complexity and ease of use.
-For example, [EPICS](https://github.com/epics-base/epics-base) provides very flexible and comprehensive infrastructure,
+For example, EPICS [@epics] provides very flexible and comprehensive infrastructure,
 but with high configuration overhead for smaller labs.
-[Bluesky](https://github.com/bluesky/bluesky) and [Qudi-Core](https://github.com/Ulm-IQO/qudi-core) offer programmatic control and modular approaches,
+Bluesky [@bluesky] and Qudi-Core [@qudi] offer programmatic control and modular approaches,
 but typically require significant Python development effort.
-[PLACE](https://github.com/palab/place) offers a browser interface for configuring and executing experiments,
+PLACE [@place] offers a browser interface for configuring and executing experiments,
 but has had little recent development activity and limited documentation, making it less accessible.
 
 
