@@ -250,10 +250,30 @@ This section provides a walkthrough of the `comodo` user interface, which is wha
 
 # Research Impact
 
-`comodo` has been deployed successfully in this work @author:mcfe and is soon to be deployed on a second experiment.
+The need for `comodo` arose from the need to control and automate a yet-to-exist experimental setup (**ref to DANTE**).
+Without existing instruments to interact with, the idea was conceived from the start as a very flexible and expansible setup.
+Because of this, its applicability to other experimental setups was very clear.
+The stack was developed and grew in features and complexity to accommodate various experimental needs.
+
+Its first successful deployment was actually for a second experimental setup, mcfe (**ref ro mcfe**).
+The deployment not only proved that the stack could successfully control and automate the experimental process,
+it also demonstrated its effectiveness in connecting to a wider digital twin setup.
+
+Deployment on the DANTE project is currently under way, and development towards another experiment is underway (**ref to minimak**).
+
+# AI usage disclosure
+Generative AI assistance was used in different ways by the different developers.
+Individual model names and versions were not recorded.
+It was used to autocomplete code, draft tests and documentation, and look for and implement stack wide changes.
+It was also used during JOSS review to help revise this manuscript.
+Human authors reviewed, edited, and validated all AI-assisted outputs and made all design decisions.
 
 # Acknowledgements
 
-We acknowledge contributions from William Smith who worked hard to deploy this software in the GDPS laboratory.
+The authors gratefully acknowledge support for this work from multiple sources, including
+the UKRI Natural Environment Research Council, through grant NE/V018272/1,
+the UK Atomic Energy Authority through the Fusion Industry Programme, UKRI through grants UKRI/MR/C0037 and **[ref to other FUNDING SOURCE]**,
+and the Research Software Engineering department of the University of Manchester.
+We would also like to thank William Smith, who worked hard to deploy this software in the GDPS laboratory.
 
 # References
