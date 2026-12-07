@@ -255,7 +255,7 @@ Its first successful deployment was actually for a second experimental setup, mc
 The deployment not only proved that the stack could successfully control and automate the experimental process,
 it also demonstrated its effectiveness in connecting to a wider digital twin setup.
 
-Deployment on the DANTE project is currently under way, and development towards another experiment is underway (**ref to minimak**).
+Deployment on the DANTE project is currently under way, and development towards a miniaturised nuclear fusion experiment is underway (**ref to minimak**).
 
 # AI usage disclosure
 Generative AI assistance was used in different ways by the different developers.
