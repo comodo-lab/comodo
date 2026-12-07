@@ -43,6 +43,10 @@ The expected environment variables are:
 - `HEARTBEAT_INTERVAL`: The interval, in seconds, at which the firmware publishes its heartbeat.
 - `MAX_MISSED_HEARTBEATS`: The number of controller heartbeats that can be missed before the instrument [safe stops](#safe-stop). Defaults to 3.
   Set from `global.experiment_monitoring.max_missed_heartbeats` in `comodo.yaml`.
+- `ON_EXPERIMENT_FAILURE`: `stop` (default) or `pause`, to determine what the instrument should do when an experiment fails.
+  Set from `global.experiment_monitoring.on_experiment_failure` in `comodo.yaml`.
+- `PAUSE_TIMEOUT`: seconds a failure pause may last (empty unless experiment failure is set to `pause`)
+  Set from `global.experiment_monitoring.pause_timeout` in `comodo.yaml`.
 
 ### Experiment's live configuration
 Further configuration can be set for each instrument via the `instruments/{name}/configure` topic.
