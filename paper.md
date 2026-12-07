@@ -68,46 +68,21 @@ This reduces the complexity and time needed to digitally enable any laboratory, 
 
 The automation of scientific experiments has been explored for several decades.
 
-At the instrument level, hardware abstraction layers provide common interfaces for interacting with equipment from different manufacturers.
-This allows experimental procedures to be developed independently of specific hardware implementations [PyVISA, QCoDeS, PyMeasure, PyLabRobot, Instrumental].
-
-At a higher level, efforts have focused on describing experimental procedures independently of their execution.
-Such approaches facilitate the reproducibility, portability and execution of experimental protocols across compatible systems [Autoprotocol, SiLA 2, Antha, XDL].
-
-Similarly, orchestration tools allow researchers to define sequences of operations, coordinate different instruments and automate data acquisition and processing [HELAO, ChemOS, Clarity, MAHOS].
+Hardware abstraction layers provide manufacturer-independent interfaces to interacting with equipment [PyVISA, QCoDeS, PyMeasure, PyLabRobot, Instrumental].
+At a higher level, efforts have focused on separating procedures from their execution [Autoprotocol, SiLA 2, Antha, XDL] to facilitate reproducibility and portability,
+or orchestrating sequences of operations and automate data acquisition and processing [HELAO, ChemOS, Clarity, MAHOS].
 
 These approaches address important individual aspects, but do not necessarily provide a complete infrastructure for controlling and automating scientific experiments.
 Such infrastructure must bring together hardware integration, experiment configuration, execution and coordination, data acquisition, user interaction and operational monitoring.
 
 A number of frameworks providing this more comprehensive functionality predate `comodo`.
 Each adopts a different architectural approach and makes different trade-offs between flexibility, complexity and ease of use.
-
-[EPICS](https://github.com/epics-base/epics-base), for example, is a mature and widely used solution for generalised experiment control in scientific facilities.
-It provides a comprehensive infrastructure for distributed control, remote operation, automatic sequencing and monitoring.
-However, its extensive capabilities and flexibility come with an associated configuration and learning overhead.
-Although EPICS can support small installations, its architecture and ecosystem are arguably more elaborate than necessary for relatively simple laboratory experiments.
-This can make it less accessible to smaller research groups seeking a lightweight solution.
-
-[Bluesky](https://github.com/bluesky/bluesky) is another option, targeting experimental data acquisition and orchestration.
-It provides facilities for controlling experiments, coordinating instrumentation, and collecting structured data and metadata.
-However, its primary interface is programmatic.
-Experiment procedures are expressed as Python plans, and extending the system often requires familiarity with concepts such as devices, callbacks and event-based data handling.
-While this provides considerable flexibility, it places a programming burden on experimental scientists.
-As a consequence, it may make the framework less accessible to users who primarily want to configure and execute experiments rather than develop software.
-
-[Qudi-Core](https://github.com/Ulm-IQO/qudi-core) takes a similar modular approach.
-It allows users to coordinate measurements across instruments, including distributed hardware.
-It separates experiment functionality into three layers: graphical user interfaces, control logic and hardware interfaces.
-This provides a well-defined and extensible architecture, with existing modules that can be reused across experiments.
-However, extending the framework typically requires users to develop Python modules that conform to its architecture.
-Consequently, implementing new experimental procedures can still require substantial programming effort.
-
-[PLACE](https://github.com/palab/place) offers another modular approach to laboratory automation.
-It provides a server-based architecture, with a browser interface for configuring and executing experiments.
-Experimental procedures are described using structured JSON data.
-Data acquisition and communication with instruments are handled through Python modules.
-This separates the experiment description from the underlying hardware implementation.
-However, supporting new experimental setups still requires the development of appropriate Python modules, and the framework relies on its own server and module architecture.
+For example, [EPICS](https://github.com/epics-base/epics-base) provides very flexible and comprehensive infrastructure,
+but with high configuration overhead for smaller labs.
+[Bluesky](https://github.com/bluesky/bluesky) and [Qudi-Core](https://github.com/Ulm-IQO/qudi-core) offer programmatic control and modular approaches,
+but typically require significant Python development effort.
+[PLACE](https://github.com/palab/place) offers a browser interface for configuring and executing experiments,
+but has had little recent development activity and limited documentation, making it less accessible.
 
 
 All of the above existing frameworks already provide complete, powerful tools for experiment control.
