@@ -208,13 +208,68 @@ These abstractions are handled in `comodo` by Proportional-Integral-Derivative (
 For the end user, it means that the experiment definition table presents "pressure" as a *controllable* variable.
 The stack handles the complexity of the control, and adjusts the valve position to achieve the desired pressure.
 
+### Walkthrough
+
+This section provides a walkthrough of the `comodo` user interface, which is what its day to day use looks like.
+<figure>
+  <img src="JOSS/images/00_timeline.png" alt="experiment timeline">
+  <figcaption>Figure 1: Configure the experiment timeline.</figcaption>
+</figure>
+<figure>
+  <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
+    <img src="JOSS/images/01_instrument_settings.png" alt="instrument settings">
+    <img src="JOSS/images/02_setpoint_controllers.png" alt="setpoint controllers">
+    <img src="JOSS/images/03_global_settings.png" alt="global settings">
+  </div>
+  <figcaption>Figure 2: Optionally adjust instrument settings (a), setpoint controllers (b) or global settings (c).</figcaption>
+</figure>
+<figure>
+  <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
+    <img src="JOSS/images/04_control_panel_ready.png" alt="control panel ready to run">
+    <img src="JOSS/images/05_control_panel_running.png" alt="control panel running">
+    <img src="JOSS/images/06_control_panel_paused.png" alt="control panel paused">
+    <img src="JOSS/images/07_control_panel_manual_control.png" alt="control panel manual control">
+    <img src="JOSS/images/08_control_panel_paused_spc.png" alt="paused setpoint controllers">
+    <figcaption style="grid-column: 3; align-self: end;">Figure 3: The experiment can be started and run automatically (a,b), or paused (c) and manually controlled (d).
+  Setpoint controllers can also be used during the pause, or be paused themselves (e), to directly control actuators.</figcaption>
+  </div>
+</figure>
+<figure>
+  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+    <img src="JOSS/images/09_data_monitor.png" alt="data monitor">
+    <img src="JOSS/images/10_event_log.png" alt="event log">
+  </div>
+  <figcaption>Figure 4: The data monitor (a) and event log (b) provide real-time information about the experiment.</figcaption>
+</figure>
+
+To try it yourself, the [repository readme](README.md/#where-to-start) contains instructions on how to run an example setup with simulated instruments.
 
 # Research Impact
 
-`comodo` has been deployed successfully in this work @author:mcfe and is soon to be deployed on a second experiment.
+The need for `comodo` arose from the need to control and automate a yet-to-exist experimental setup (**ref to DANTE**).
+Without existing instruments to interact with, the idea was conceived from the start as a very flexible and expansible setup.
+Because of this, its applicability to other experimental setups was very clear.
+The stack was developed and grew in features and complexity to accommodate various experimental needs.
+
+Its first successful deployment was actually for a second experimental setup, mcfe (**ref ro mcfe**).
+The deployment not only proved that the stack could successfully control and automate the experimental process,
+it also demonstrated its effectiveness in connecting to a wider digital twin setup.
+
+Deployment on the DANTE project is currently under way, and development towards a miniaturised nuclear fusion experiment is underway (**ref to minimak**).
+
+# AI usage disclosure
+Generative AI assistance was used in different ways by the different developers.
+Individual model names and versions were not recorded.
+It was used to autocomplete code, draft tests and documentation, and look for and implement stack wide changes.
+It was also used during the drafting of this manuscript to provide feedback and suggestions.
+Human authors reviewed, edited, and validated all AI-assisted outputs and made all design decisions.
 
 # Acknowledgements
 
-We acknowledge contributions from William Smith who worked hard to deploy this software in the GDPS laboratory.
+The authors gratefully acknowledge support for this work from multiple sources, including
+the UKRI Natural Environment Research Council, through grant NE/V018272/1,
+the UK Atomic Energy Authority through the Fusion Industry Programme, UKRI through grants UKRI/MR/C0037 and **[ref to other FUNDING SOURCE]**,
+and the Research Software Engineering department of the University of Manchester.
+We would also like to thank William Smith, who worked hard to deploy this software in the GDPS laboratory.
 
 # References
