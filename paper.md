@@ -41,7 +41,9 @@ All messages passing through the `comodo` network are recorded and timestamped, 
 
 The software stack is run and deployed using Docker Compose.
 This allows to maintain strict modularity and reliability, while ensuring it is accessible to the widest possible range of users.
-This also provides a versionable, repeatable, setup process for users, in only a few steps, further automated using a central executable `comodo.sh`.
+It also provides a versionable, repeatable, setup process for users.
+
+Further automation using a central executable (`comodo.sh`) makes the whole deployment into only a few steps.
 
 # Statement of need
 
