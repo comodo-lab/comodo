@@ -261,7 +261,7 @@ Deployment on the DANTE project is currently under way, and development towards 
 Generative AI assistance was used in different ways by the different developers.
 Individual model names and versions were not recorded.
 It was used to autocomplete code, draft tests and documentation, and look for and implement stack wide changes.
-It was also used during JOSS review to help revise this manuscript.
+It was also used during the drafting of this manuscript to provide feedback and suggestions.
 Human authors reviewed, edited, and validated all AI-assisted outputs and made all design decisions.
 
 # Acknowledgements
