@@ -39,7 +39,8 @@ The stack handles the delivery of the experiment; controlling, monitoring and re
 The components of `comodo` communicate with each other via MQTT messages, enabling distributed command and control, service monitoring and data exchange.
 All messages passing through the `comodo` network are recorded and timestamped, creating a detailed audit trail of experiments and allowing detailed reconstruction after the fact.
 
-The software stack is run and deployed using Docker Compose, to enable the widest possible range of users, while maintianing strict modularity and reliablility. 
+The software stack is run and deployed using Docker Compose.
+This allows to maintain strict modularity and reliability, while ensuring it is accessible to the widest possible range of users.
 This also provides a versionable, repeatable, setup process for users, in only a few steps, further automated using a central executable `comodo.sh`.
 
 # Statement of need
