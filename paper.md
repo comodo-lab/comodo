@@ -248,6 +248,8 @@ This section provides a walkthrough of the `comodo` user interface, which is wha
   <figcaption>Figure 4: The data monitor (a) and event log (b) provide real-time information about the experiment.</figcaption>
 </figure>
 
+To try it yourself, the [repository readme](README.md/#where-to-start) contains instructions on how to run an example setup with simulated instruments.
+
 # Research Impact
 
 The need for `comodo` arose from the need to control and automate a yet-to-exist experimental setup (**ref to DANTE**).
