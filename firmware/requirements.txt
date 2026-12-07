@@ -1,0 +1,28 @@
+# General
+paho-mqtt
+pyyaml
+jsonschema
+
+# Testing
+pytest
+pytest-asyncio
+pytest-rerunfailures
+coverage
+# For compose.gen.yaml tests
+jinja2-cli[yaml]==1.0.1
+Jinja2==3.1.6
+
+# Instruments
+pymodbus # Furnace
+
+pyserial # Pressure Gauge
+
+bronkhorst-propar # Mass Flow Controller
+
+requests # Mass Spectrometer
+
+adafruit-circuitpython-ads1x15 # Power meters (ADS1115)
+adafruit-extended-bus
+adafruit-blinka
+adafruit-platformdetect
+gpiod
