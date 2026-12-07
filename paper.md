@@ -68,9 +68,25 @@ This reduces the complexity and time needed to digitally enable any laboratory, 
 
 The automation of scientific experiments has been explored for several decades.
 
-Hardware abstraction layers provide manufacturer-independent interfaces to interacting with equipment [PyVISA, QCoDeS, PyMeasure, PyLabRobot, Instrumental].
-At a higher level, efforts have focused on separating procedures from their execution [Autoprotocol, SiLA 2, Antha, XDL] to facilitate reproducibility and portability,
-or orchestrating sequences of operations and automate data acquisition and processing [HELAO, ChemOS, Clarity, MAHOS].
+Hardware abstraction layers provide manufacturer-independent interfaces to interacting with equipment (
+  [PyVISA](https://github.com/pyvisa/pyvisa),
+  [QCoDeS](https://github.com/microsoft/Qcodes),
+  [PyMeasure](https://github.com/pymeasure/pymeasure),
+  [PyLabRobot](https://github.com/PyLabRobot/pylabrobot),
+  [Instrumental](https://github.com/mabuchilab/Instrumental)
+).
+At a higher level, efforts have focused on separating procedures from their execution (
+  [Autoprotocol](https://github.com/autoprotocol/autoprotocol-python),
+  [SiLA 2](https://gitlab.com/SiLA2/sila_base),
+  [Antha](https://github.com/Synthace-archive/antha-releases),
+  [XDL](https://gitlab.com/croningroup/chemputer/xdl)
+) to facilitate reproducibility and portability,
+or orchestrating sequences of operations and automate data acquisition and processing (
+  [HELAO](https://github.com/High-Throughput-Experimentation/helao-async),
+  [ChemOS](https://github.com/the-matter-lab/ChemOS),
+  [Clarity](https://github.com/RobAmos/osla),
+  [MAHOS](https://github.com/ToyotaCRDL/mahos)
+).
 
 These approaches address important individual aspects, but do not necessarily provide a complete infrastructure for controlling and automating scientific experiments.
 Such infrastructure must bring together hardware integration, experiment configuration, execution and coordination, data acquisition, user interaction and operational monitoring.
