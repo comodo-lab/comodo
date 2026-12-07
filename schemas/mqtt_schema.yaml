@@ -637,6 +637,15 @@ channels:
                   type: number
                 max_missed_heartbeats:
                   type: number
+                on_experiment_failure:
+                  type: string
+                  enum:
+                    - stop
+                    - pause
+                pause_timeout:
+                  oneOf:
+                    - type: number
+                    - type: "null"
                 experiment:
                   type: object
                   additionalProperties: true

@@ -174,7 +174,7 @@ That is, at the top level, the file is divided into two main sections: `global` 
 ### Global Settings
 Experiment global settings are defined in the `global` section of the `comodo.yaml` file.
 
-All of the settings below are required, and must be positive numbers:
+All of the settings below are required, and must be positive numbers, unless stated otherwise:
 - `heartbeat`:
   - `interval`: Time in seconds between heartbeat messages, for the controller, instruments and setpoint controllers.
 - `instrument_setup`:
@@ -184,6 +184,12 @@ All of the settings below are required, and must be positive numbers:
   - `max_missed_heartbeats`: Number of consecutive heartbeats an instrument may miss before it is considered unresponsive.
   - `bad_state_tolerance`: Number of consecutive controller heartbeats an instrument may report a bad state before the experiment errors.
   - `missed_setpoint_tolerance`: Number of experiment time steps (of the experiment's resolution) an instrument may take to reach its setpoint before the experiment errors.
+  - `on_experiment_failure` (optional): What to do when an experiment fails, `stop` (default) or `pause`.
+    With `stop`, the controller stops the experiment, and instruments safe stop if they lose the controller.
+    With `pause`, the experiment is paused instead, to give someone the chance to fix it and resume it, for up to `pause_timeout`.
+    (The pause on failure itself is still being implemented: for now, failures always stop.)
+  - `pause_timeout` (required with `pause`): Time in seconds a failure pause may last before the experiment is stopped.
+    A pause from the UI never times out.
 - `watchdog`: The watchdog checks that the controller is alive, by listening to its heartbeats.
   - `interval`: Expected time in seconds between controller heartbeats. The watchdog checks slightly more often than this.
   - `timeout`: Time in seconds without a controller heartbeat before the watchdog raises an error.
@@ -200,6 +206,8 @@ global:
     max_missed_heartbeats: 3
     bad_state_tolerance: 7
     missed_setpoint_tolerance: 7
+    on_experiment_failure: pause
+    pause_timeout: 600
   watchdog:
     timeout: 5
     interval: 1

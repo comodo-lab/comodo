@@ -48,6 +48,8 @@ class ComodoConfig:
             "max_missed_heartbeats": None,
             "bad_state_tolerance": None,
             "missed_setpoint_tolerance": None,
+            "on_experiment_failure": None,
+            "pause_timeout": None,
         }
 
         # Instruments and their variables
@@ -104,8 +106,10 @@ class ComodoConfig:
         self.globals["bad_state_tolerance"] = exp_mon["bad_state_tolerance"]
         self.globals["missed_setpoint_tolerance"] = exp_mon["missed_setpoint_tolerance"]
 
-        # Check that all global parameters are positive numbers
+        # Check that all required global parameters are positive numbers
         for key, value in self.globals.items():
+            if key in ("on_experiment_failure", "pause_timeout"):
+                continue
             if not isinstance(value, (int, float)) or value <= 0:
                 raise ValueError(
                     f"Global parameter '{key}' must be a positive number. Found: {value}"
@@ -116,6 +120,32 @@ class ComodoConfig:
             raise ValueError(
                 f"Global parameter 'watchdog_timeout' must be greater than 'watchdog_interval'."
             )
+
+        self.populate_experiment_failure(exp_mon)
+
+    def populate_experiment_failure(self, exp_mon):
+        """
+        Configure what to do when an experiment fails: stop it (default), or pause it for up to pause_timeout seconds.
+        """
+        EXPERIMENT_FAILURE_ACTIONS = ("stop", "pause")
+        action = exp_mon.get("on_experiment_failure", "stop")
+        if action not in EXPERIMENT_FAILURE_ACTIONS:
+            raise ValueError(
+                f"Global parameter 'on_experiment_failure' must be one of {EXPERIMENT_FAILURE_ACTIONS}. Found: {action}"
+            )
+        pause_timeout = exp_mon.get("pause_timeout")
+        if action == "pause" and pause_timeout is None:
+            raise ValueError(
+                "Global parameter 'pause_timeout' is required when 'on_experiment_failure' is 'pause'."
+            )
+        if pause_timeout is not None and (
+            not isinstance(pause_timeout, (int, float)) or pause_timeout <= 0
+        ):
+            raise ValueError(
+                f"Global parameter 'pause_timeout' must be a positive number. Found: {pause_timeout}"
+            )
+        self.globals["on_experiment_failure"] = action
+        self.globals["pause_timeout"] = pause_timeout
 
     def populate_instruments(self):
         """
@@ -211,7 +241,9 @@ class ComodoConfig:
             address = str(instrument["address"])
             if instrument["simulate"] or not address.startswith("/dev/"):
                 continue
-            device_id = instrument["device_id"] if address.startswith("/dev/i2c-") else None
+            device_id = (
+                instrument["device_id"] if address.startswith("/dev/i2c-") else None
+            )
             instruments_by_address.setdefault((address, device_id), []).append(
                 instrument_name
             )
@@ -359,6 +391,8 @@ class ComodoConfig:
             "simulation_inputs": simulation_inputs,
             "heartbeat_interval": self.globals["heartbeat_interval"],
             "max_missed_heartbeats": self.globals["max_missed_heartbeats"],
+            "on_experiment_failure": self.globals["on_experiment_failure"],
+            "pause_timeout": self.globals["pause_timeout"],
             "experiment": {},  # This is reserved for the live experiment config, which is arbitrary
         }
 
