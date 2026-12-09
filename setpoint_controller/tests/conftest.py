@@ -66,6 +66,7 @@ def mock_spc(mock_spc_state, mock_pid):
     spc.actuator_instrument = "I2"
     spc.actuator_variable = "B"
     spc.spc_id = "I1-A--I2-B"
+    spc.disable_on_pause = True
     spc.pid = mock_pid
     spc.state = mock_spc_state
     spc.start_heartbeat_loop = MagicMock()
@@ -78,18 +79,18 @@ def mock_spc_state():
     """SetpointController.State with default parameters."""
     state = MagicMock(spec=SetpointController.State)
 
-    state.enabled = True
     state.status = "idle"
     state.sensor_setpoint = None
     state.sensor_measurement = None
     state.actuator_setpoint = None
+    state.paused = False
     state.experiment_id = None
+    state.controller_paused = False
 
     def get_state_as_dict():
         return {
             "state": {
                 "status": state.status,
-                "enabled": state.enabled,
                 "sensor_measurement": state.sensor_measurement,
                 "actuator_setpoint": state.actuator_setpoint,
                 "experiment_id": state.experiment_id,

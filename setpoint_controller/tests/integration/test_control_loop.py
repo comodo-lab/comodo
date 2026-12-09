@@ -375,7 +375,6 @@ class TestControlLoop:
         assert json.loads(messages[0].payload) == {
             "state": {
                 "status": "idle",
-                "enabled": True,
                 "sensor_measurement": None,
                 "actuator_setpoint": None,
                 "experiment_id": None,
@@ -384,6 +383,7 @@ class TestControlLoop:
             "config": {
                 "sensor": "thermocouple/temperature",
                 "actuator": "heater/temperature",
+                "disable_on_pause": True,
                 "pid": {
                     "k_p": 1.0,
                     "k_i": 0.1,
@@ -474,7 +474,7 @@ class TestControlLoop:
 
         assert reached_t1 and reached_t2 and reached_t3
 
-    def test_controller_can_be_disabled_and_reenabled(self, cl_mocks, capsys):
+    def test_controller_can_be_paused_and_resumed(self, cl_mocks, capsys):
         bus = cl_mocks["message_bus"]
         sensor = MockSensor("thermocouple", "temperature", bus, initial_value=20.0)
         actuator = MockActuator("heater", "temperature", bus, sensor)
@@ -489,6 +489,9 @@ class TestControlLoop:
         # Set initial conditions
         actuator.equilibrium = 0.0
         sensor.set_value(actuator.equilibrium)
+        experiment = json.dumps({"experiment_id": "exp_001", "source": "ui"})
+        bus.publish("controller/command/start", experiment)
+        time.sleep(0.01)  # Wait for the experiment to start
 
         # First setpoint
         t1 = 30.0
@@ -499,12 +502,10 @@ class TestControlLoop:
             sensor, t1, tolerance=1.0, timeout=1.0, stop=False
         )
 
-        # Deactivate spc
-        bus.publish(
-            f"setpoint_controllers/{spc.spc_id}/configure", json.dumps({"enabled": False})
-        )
+        # Pause the experiment
+        bus.publish("controller/command/pause", experiment)
 
-        # Second setpoint (should be ignored)
+        # Second setpoint (not regulated to while paused)
         t2 = 50.0
         bus.publish(
             "instruments/thermocouple/temperature/setpoint", json.dumps({"value": t2})
@@ -516,11 +517,9 @@ class TestControlLoop:
         assert reached_t1 and not reached_t2
         assert abs(sensor.value - t1) < 1.0, "Sensor should still be at first setpoint"
 
-        # Reactivate spc
-        bus.publish(
-            f"setpoint_controllers/{spc.spc_id}/configure", json.dumps({"enabled": True})
-        )
-        time.sleep(0.01)  # Wait for enabling to take effect
+        # Resume the experiment
+        bus.publish("controller/command/resume", experiment)
+        time.sleep(0.01)  # Wait for resuming to take effect
         # Third setpoint
         t3 = 10.0
         bus.publish(
@@ -533,8 +532,8 @@ class TestControlLoop:
 
         captured = capsys.readouterr()
         assert f"New setpoint received: {t1}." in captured.out
-        assert "SPC disabled." in captured.out
-        assert "SPC enabled." in captured.out
+        assert "Experiment exp_001 paused, pausing spc" in captured.out
+        assert "Experiment exp_001 resumed, spc" in captured.out
         assert f"New setpoint received: {t3}." in captured.out
 
     def test_start_and_stop_experiment(self, cl_mocks, capsys):

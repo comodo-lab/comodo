@@ -42,14 +42,43 @@ services:
       INSTRUMENT_NAME: "furnace"
       FIRMWARE: carbolite_gero.tg3
       ADDRESS: "192.168.111.222"
+      DEVICE_ID: ""
       SIMULATE: "true"
       ACTIVE_VARIABLES: '["temperature"]'
       DEFAULT_SETPOINTS: '{"temperature": 25}'
       EXTERNAL_ACTUATORS: 'null'
       SAFE_STOP_SETPOINTS: '{"temperature": 0}'
       MEASUREMENT_INTERVALS: '{"temperature": 1}'
+      VARIABLE_RANGES: '{"temperature": {"max": 1000, "min": 0}}'
+      SIMULATION_INPUTS: 'null'
       HEARTBEAT_INTERVAL: 1.0
       MAX_MISSED_HEARTBEATS: 3
+      ON_EXPERIMENT_FAILURE: "pause"
+      PAUSE_TIMEOUT: "600"
+
+  transformer:
+    <<: *python-instrument-template
+    environment:
+      <<: *instrument-env
+      INSTRUMENT_NAME: "transformer"
+      FIRMWARE: adafruit.ads1115
+      ADDRESS: "/dev/i2c-1"
+      DEVICE_ID: "0x48"
+      SIMULATE: "true"
+      ACTIVE_VARIABLES: '["input_current", "input_voltage", "output_current", "output_voltage"]'
+      DEFAULT_SETPOINTS: 'null'
+      EXTERNAL_ACTUATORS: 'null'
+      SAFE_STOP_SETPOINTS: 'null'
+      MEASUREMENT_INTERVALS: '{"input_current": 1, "input_voltage": 1, "output_current": 1, "output_voltage": 1}'
+      VARIABLE_RANGES: '{"input_current": {"max": 13, "min": 0}, "input_voltage": {"max": 300, "min": 0}, "output_current": {"max": 200, "min": 0}, "output_voltage": {"max": 200, "min": 0}}'
+      SIMULATION_INPUTS: '{"power": {"max": 1000, "min": 0, "source": "furnace/temperature"}}'
+      HEARTBEAT_INTERVAL: 1.0
+      MAX_MISSED_HEARTBEATS: 3
+      ON_EXPERIMENT_FAILURE: "pause"
+      PAUSE_TIMEOUT: "600"
+    devices:
+      - "/dev/i2c-1:/dev/i2c-1"
+    privileged: true
 
   pressure:
     <<: *python-instrument-template
@@ -58,14 +87,19 @@ services:
       INSTRUMENT_NAME: "pressure"
       FIRMWARE: pfeiffer.mpt200
       ADDRESS: "/dev/ttyUSB0"
+      DEVICE_ID: ""
       SIMULATE: "true"
       ACTIVE_VARIABLES: '["pressure"]'
       DEFAULT_SETPOINTS: '{"pressure": 1}'
       EXTERNAL_ACTUATORS: '{"pressure": "mass_flow/mass_flow"}'
       SAFE_STOP_SETPOINTS: 'null'
       MEASUREMENT_INTERVALS: '{"pressure": 1}'
+      VARIABLE_RANGES: '{"pressure": {"max": 200, "min": 1}}'
+      SIMULATION_INPUTS: 'null'
       HEARTBEAT_INTERVAL: 1.0
       MAX_MISSED_HEARTBEATS: 3
+      ON_EXPERIMENT_FAILURE: "pause"
+      PAUSE_TIMEOUT: "600"
     devices:
       - "/dev/ttyUSB0:/dev/ttyUSB0"
     privileged: true
@@ -77,14 +111,19 @@ services:
       INSTRUMENT_NAME: "mass_flow"
       FIRMWARE: bronkhorst.el_flow_select
       ADDRESS: "/dev/ttyUSB2"
+      DEVICE_ID: "128"
       SIMULATE: "true"
       ACTIVE_VARIABLES: '["mass_flow"]'
       DEFAULT_SETPOINTS: 'null'
       EXTERNAL_ACTUATORS: 'null'
       SAFE_STOP_SETPOINTS: '{"mass_flow": 0}'
       MEASUREMENT_INTERVALS: '{"mass_flow": 1}'
+      VARIABLE_RANGES: '{"mass_flow": {"max": 100, "min": 0}}'
+      SIMULATION_INPUTS: 'null'
       HEARTBEAT_INTERVAL: 1.0
       MAX_MISSED_HEARTBEATS: 3
+      ON_EXPERIMENT_FAILURE: "pause"
+      PAUSE_TIMEOUT: "600"
     devices:
       - "/dev/ttyUSB2:/dev/ttyUSB2"
     privileged: true

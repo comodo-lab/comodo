@@ -48,6 +48,8 @@ class ComodoConfig:
             "max_missed_heartbeats": None,
             "bad_state_tolerance": None,
             "missed_setpoint_tolerance": None,
+            "on_experiment_failure": None,
+            "pause_timeout": None,
         }
 
         # Instruments and their variables
@@ -104,8 +106,10 @@ class ComodoConfig:
         self.globals["bad_state_tolerance"] = exp_mon["bad_state_tolerance"]
         self.globals["missed_setpoint_tolerance"] = exp_mon["missed_setpoint_tolerance"]
 
-        # Check that all global parameters are positive numbers
+        # Check that all required global parameters are positive numbers
         for key, value in self.globals.items():
+            if key in ("on_experiment_failure", "pause_timeout"):
+                continue
             if not isinstance(value, (int, float)) or value <= 0:
                 raise ValueError(
                     f"Global parameter '{key}' must be a positive number. Found: {value}"
@@ -116,6 +120,32 @@ class ComodoConfig:
             raise ValueError(
                 f"Global parameter 'watchdog_timeout' must be greater than 'watchdog_interval'."
             )
+
+        self.populate_experiment_failure(exp_mon)
+
+    def populate_experiment_failure(self, exp_mon):
+        """
+        Configure what to do when an experiment fails: stop it (default), or pause it for up to pause_timeout seconds.
+        """
+        EXPERIMENT_FAILURE_ACTIONS = ("stop", "pause")
+        action = exp_mon.get("on_experiment_failure", "stop")
+        if action not in EXPERIMENT_FAILURE_ACTIONS:
+            raise ValueError(
+                f"Global parameter 'on_experiment_failure' must be one of {EXPERIMENT_FAILURE_ACTIONS}. Found: {action}"
+            )
+        pause_timeout = exp_mon.get("pause_timeout")
+        if action == "pause" and pause_timeout is None:
+            raise ValueError(
+                "Global parameter 'pause_timeout' is required when 'on_experiment_failure' is 'pause'."
+            )
+        if pause_timeout is not None and (
+            not isinstance(pause_timeout, (int, float)) or pause_timeout <= 0
+        ):
+            raise ValueError(
+                f"Global parameter 'pause_timeout' must be a positive number. Found: {pause_timeout}"
+            )
+        self.globals["on_experiment_failure"] = action
+        self.globals["pause_timeout"] = pause_timeout
 
     def populate_instruments(self):
         """
@@ -143,7 +173,9 @@ class ComodoConfig:
             self.instruments[instrument_name] = {
                 "firmware": instrument_data["firmware"],
                 "address": instrument_data["address"],
+                "device_id": str(instrument_data.get("device_id", "")),
                 "simulate": instrument_data.get("simulate", False),
+                "simulation_inputs": instrument_data.get("simulation_inputs") or {},
                 "variables": instrument_data["variables"],
                 "default_setpoints": {
                     var_name: var_data["default_setpoint"]
@@ -163,6 +195,69 @@ class ComodoConfig:
                 },
             }
 
+        self.check_shared_addresses()
+        self.check_simulation_inputs()
+
+    def check_simulation_inputs(self):
+        """
+        Raises an error if an instrument's simulation_inputs is not a map of names (the ones its firmware expects)
+        to variables with a sensor of other instruments, as "instrument/variable".
+        In simulation, the instrument receives their measurements, which its firmware may use to simulate its own.
+        """
+        for instrument_name, instrument in self.instruments.items():
+            simulation_inputs = instrument["simulation_inputs"]
+            if not isinstance(simulation_inputs, dict):
+                raise ValueError(
+                    f"Invalid simulation_inputs for instrument '{instrument_name}': {simulation_inputs}. "
+                    "Expected a map of {name: instrument/variable}."
+                )
+            for input_name, source in simulation_inputs.items():
+                input_instrument, _, input_variable = str(source).partition("/")
+                variable = (
+                    self.instruments.get(input_instrument, {})
+                    .get("variables", {})
+                    .get(input_variable)
+                )
+                if (
+                    input_instrument == instrument_name
+                    or not isinstance(variable, dict)
+                    or "sensor" not in variable
+                ):
+                    raise ValueError(
+                        f"Invalid simulation input '{input_name}' ({source}) for instrument '{instrument_name}'. "
+                        "Expected a variable with a sensor of another instrument, as 'instrument/variable'."
+                    )
+
+    def check_shared_addresses(self):
+        """
+        Raises an error if several (not simulated) instruments use the same serial address (e.g. /dev/ttyUSB0).
+        Each instrument's firmware runs in its own container, which opens it, so their messages can get mixed up
+        (e.g. one reads the other's reply), causing intermittent errors, or even wrong measurements.
+        An I2C bus (e.g. /dev/i2c-1) can be shared, as each transfer is addressed to one device on it,
+        so it only raises if they also use the same device_id (their I2C address).
+        """
+        instruments_by_address = {}
+        for instrument_name, instrument in self.instruments.items():
+            address = str(instrument["address"])
+            if instrument["simulate"] or not address.startswith("/dev/"):
+                continue
+            device_id = (
+                instrument["device_id"] if address.startswith("/dev/i2c-") else None
+            )
+            instruments_by_address.setdefault((address, device_id), []).append(
+                instrument_name
+            )
+        for (address, device_id), instrument_names in instruments_by_address.items():
+            if len(instrument_names) > 1:
+                if device_id is not None:
+                    address = f"{address}, device_id '{device_id}'"
+                raise ValueError(
+                    f"Instruments {', '.join(instrument_names)} use the same address ({address}). "
+                    "Each opens it from its own firmware container, so their messages would get mixed up, "
+                    "causing errors or wrong measurements. "
+                    "Give each instrument its own address (or device_id, on an I2C bus)."
+                )
+
     def populate_sensors_actuators_spcs(self):
         """
         Populates the sensors, actuators and setpoint controllers from the configuration.
@@ -178,6 +273,18 @@ class ComodoConfig:
                     raise KeyError(
                         f"Missing {missing_params} for variable '{var_key}' in configuration."
                     )
+                # Make sure default and safe setpoints are within variable's range
+                var_min, var_max = variable_data["min"], variable_data["max"]
+                actuator_data = variable_data.get("actuator") or {}
+                for setpoint_name, setpoint in [
+                    ("default_setpoint", variable_data.get("default_setpoint")),
+                    ("safe_stop_setpoint", actuator_data.get("safe_stop_setpoint")),
+                ]:
+                    if setpoint is not None and not var_min <= setpoint <= var_max:
+                        raise ValueError(
+                            f"The {setpoint_name} of variable '{var_key}' ({setpoint}) "
+                            f"is outside its range ({var_min} to {var_max})."
+                        )
 
                 # If there is a relevant tag, add the variable to the appropriate dictionary
                 if "sensor" in variable_data:
@@ -255,18 +362,37 @@ class ComodoConfig:
             if instrument_name == instr:
                 external_actuators[var] = spc["actuator"]
 
+        # With the range of each input's source, as the firmware gets it
+        simulation_inputs = {}
+        for input_name, source in inst["simulation_inputs"].items():
+            input_instrument, input_variable = source.split("/")
+            variable = self.instruments[input_instrument]["variables"][input_variable]
+            simulation_inputs[input_name] = {
+                "source": source,
+                "min": variable["min"],
+                "max": variable["max"],
+            }
+
         return {
             "name": instrument_name,
             "firmware": inst["firmware"],
             "address": inst["address"],
+            "device_id": inst["device_id"],
             "simulate": inst["simulate"],
             "variables": list(inst["variables"].keys()),
             "default_setpoints": inst["default_setpoints"],
             "external_actuators": external_actuators,
             "safe_stop_setpoints": inst["safe_stop_setpoints"],
             "measurement_intervals": inst["measurement_intervals"],
+            "variable_ranges": {
+                var_name: {"min": var_data["min"], "max": var_data["max"]}
+                for var_name, var_data in inst["variables"].items()
+            },
+            "simulation_inputs": simulation_inputs,
             "heartbeat_interval": self.globals["heartbeat_interval"],
             "max_missed_heartbeats": self.globals["max_missed_heartbeats"],
+            "on_experiment_failure": self.globals["on_experiment_failure"],
+            "pause_timeout": self.globals["pause_timeout"],
             "experiment": {},  # This is reserved for the live experiment config, which is arbitrary
         }
 

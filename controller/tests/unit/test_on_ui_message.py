@@ -29,7 +29,7 @@ class TestOnUIMessage:
 
             mqtt_mocks["client_class"](
                 id="ui",
-                topics="ui/#",
+                topics=["ui/start", "ui/stop", "ui/pause", "ui/resume", "ui/reset"],
                 callback=on_ui_message,
             )
 
@@ -161,6 +161,67 @@ class TestOnUIMessage:
         )
         messages = ouim_mocks["messages"]()
         assert len(messages) == 0
+
+    @pytest.mark.parametrize(
+        "topic, status, command",
+        [("ui/pause", "running", "pause"), ("ui/resume", "paused", "resume")],
+    )
+    def test_valid_ui_pause_and_resume(
+        self, ouim_mocks, capsys, topic, status, command
+    ):
+        ouim_mocks["state"].status = status
+        ouim_mocks["state"].experiment_id = "123"
+
+        msg = MockMessage(topic=topic, payload=json.dumps({"experiment_id": "123"}))
+        on_ui_message(ouim_mocks["ui_client"], msg, ouim_mocks["state"])
+
+        captured = capsys.readouterr()
+        assert f"Requesting to {command} experiment 123..." in captured.out
+        messages = ouim_mocks["messages"]()
+        assert len(messages) == 1
+        assert messages[0].topic == f"controller/command/{command}"
+        assert json.loads(messages[0].payload) == {
+            "experiment_id": "123",
+            "source": "ui",
+        }
+
+    @pytest.mark.parametrize(
+        "topic, status",
+        [
+            ("ui/pause", "idle"),
+            ("ui/pause", "paused"),
+            ("ui/pause", "stopping"),
+            ("ui/resume", "idle"),
+            ("ui/resume", "running"),
+            ("ui/resume", "stopping"),
+        ],
+    )
+    def test_ui_pause_and_resume_incompatible_status(self, ouim_mocks, topic, status):
+        ouim_mocks["state"].status = status
+        ouim_mocks["state"].experiment_id = "123"
+
+        msg = MockMessage(topic=topic, payload=json.dumps({"experiment_id": "123"}))
+        on_ui_message(ouim_mocks["ui_client"], msg, ouim_mocks["state"])
+
+        ouim_mocks["pub_err"].incompatible_controller_status.assert_called_once_with(
+            ouim_mocks["state"], msg
+        )
+        assert len(ouim_mocks["messages"]()) == 0
+
+    @pytest.mark.parametrize(
+        "topic, status", [("ui/pause", "running"), ("ui/resume", "paused")]
+    )
+    def test_ui_pause_and_resume_wrong_uid(self, ouim_mocks, topic, status):
+        ouim_mocks["state"].status = status
+        ouim_mocks["state"].experiment_id = "456"
+
+        msg = MockMessage(topic=topic, payload=json.dumps({"experiment_id": "123"}))
+        on_ui_message(ouim_mocks["ui_client"], msg, ouim_mocks["state"])
+
+        ouim_mocks["pub_err"].incompatible_uid.assert_called_once_with(
+            ouim_mocks["state"], msg, "123", "controller"
+        )
+        assert len(ouim_mocks["messages"]()) == 0
 
     def test_valid_ui_reset(self, ouim_mocks, capsys):
         assert ouim_mocks["state"].status == "idle"

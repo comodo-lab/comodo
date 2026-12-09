@@ -48,6 +48,8 @@ channels:
                     required:
                       - pid
                     properties:
+                      disable_on_pause:
+                        type: boolean
                       pid:
                         type: object
                         additionalProperties: false
@@ -85,6 +87,32 @@ channels:
         payload:
           type: object
           additionalProperties: false
+          properties:
+            experiment_id:
+              type: string
+
+  uiPause:
+    address: ui/pause
+    messages:
+      experimentPause:
+        payload:
+          type: object
+          additionalProperties: false
+          required:
+            - experiment_id
+          properties:
+            experiment_id:
+              type: string
+
+  uiResume:
+    address: ui/resume
+    messages:
+      experimentResume:
+        payload:
+          type: object
+          additionalProperties: false
+          required:
+            - experiment_id
           properties:
             experiment_id:
               type: string
@@ -218,6 +246,38 @@ channels:
             - experiment_id
           properties:
             experiment_id:
+              type: string
+
+  controllerCommandPause:
+    address: controller/command/pause
+    messages:
+      pauseCommand:
+        payload:
+          type: object
+          additionalProperties: false
+          required:
+            - experiment_id
+            - source
+          properties:
+            experiment_id:
+              type: string
+            source:
+              type: string
+
+  controllerCommandResume:
+    address: controller/command/resume
+    messages:
+      resumeCommand:
+        payload:
+          type: object
+          additionalProperties: false
+          required:
+            - experiment_id
+            - source
+          properties:
+            experiment_id:
+              type: string
+            source:
               type: string
 
   controllerCommandReset:
@@ -355,6 +415,7 @@ channels:
                     - awaiting_instruments
                     - ready
                     - running
+                    - paused
                     - stopping
                     - error
                 variables:
@@ -385,12 +446,15 @@ channels:
               required:
                 - sensor
                 - actuator
+                - disable_on_pause
                 - pid
               properties:
                 sensor:
                   type: string
                 actuator:
                   type: string
+                disable_on_pause:
+                  type: boolean
                 pid:
                   type: object
                   additionalProperties: false
@@ -439,7 +503,6 @@ channels:
               additionalProperties: false
               required:
                 - status
-                - enabled
                 - sensor_measurement
                 - actuator_setpoint
                 - experiment_id
@@ -450,9 +513,8 @@ channels:
                     - idle
                     - adjusting
                     - ready
+                    - paused
                     - error
-                enabled:
-                  type: boolean
                 sensor_measurement:
                   oneOf:
                     - type: number
@@ -474,10 +536,10 @@ channels:
           type: object
           additionalProperties: false
           properties:
-            enabled:
-              type: boolean
             experiment_id:
               type: string
+            disable_on_pause:
+              type: boolean
             pid:
               type: object
               additionalProperties: false
@@ -522,6 +584,8 @@ channels:
                   type: string
                 address:
                   type: string
+                device_id:
+                  type: string
                 simulate:
                   type: boolean
                 variables:
@@ -540,10 +604,48 @@ channels:
                   type: object
                   additionalProperties:
                     type: number
+                variable_ranges:
+                  type: object
+                  additionalProperties:
+                    type: object
+                    additionalProperties: false
+                    required:
+                      - min
+                      - max
+                    properties:
+                      min:
+                        type: number
+                      max:
+                        type: number
+                simulation_inputs:
+                  type: object
+                  additionalProperties:
+                    type: object
+                    additionalProperties: false
+                    required:
+                      - source
+                      - min
+                      - max
+                    properties:
+                      source:
+                        type: string
+                      min:
+                        type: number
+                      max:
+                        type: number
                 heartbeat_interval:
                   type: number
                 max_missed_heartbeats:
                   type: number
+                on_experiment_failure:
+                  type: string
+                  enum:
+                    - stop
+                    - pause
+                pause_timeout:
+                  oneOf:
+                    - type: number
+                    - type: "null"
                 experiment:
                   type: object
                   additionalProperties: true
@@ -566,6 +668,7 @@ channels:
                     - initialising
                     - awaiting_experiment
                     - running
+                    - paused
                     - error
                     - safe_stop
                 measurements:
@@ -596,6 +699,45 @@ channels:
           properties:
             value:
               type: number
+
+  manualSetpoint:
+    address: ui/manual_control/instruments/+/+/setpoint
+    messages:
+      manualSetpoint:
+        payload:
+          type: object
+          additionalProperties: false
+          required:
+            - value
+          properties:
+            value:
+              type: number
+
+  manualSpcPause:
+    address: ui/manual_control/setpoint_controllers/+/pause
+    messages:
+      manualSpcPause:
+        payload:
+          type: object
+          additionalProperties: false
+          required:
+            - experiment_id
+          properties:
+            experiment_id:
+              type: string
+
+  manualSpcResume:
+    address: ui/manual_control/setpoint_controllers/+/resume
+    messages:
+      manualSpcResume:
+        payload:
+          type: object
+          additionalProperties: false
+          required:
+            - experiment_id
+          properties:
+            experiment_id:
+              type: string
 
   instrumentMeasurement:
     address: instruments/+/+/measurement

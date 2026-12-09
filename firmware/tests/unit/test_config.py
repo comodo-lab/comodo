@@ -48,6 +48,8 @@ class TestConfig:
                 "EXTERNAL_ACTUATORS": '{"flow": "ext_inst/ext_var"}',
                 "SAFE_STOP_SETPOINTS": '{"flow": 0}',
                 "MEASUREMENT_INTERVALS": '{"flow": 0.5}',
+                "VARIABLE_RANGES": '{"flow": {"min": 0, "max": 10}}',
+                "SIMULATION_INPUTS": '{"heat": {"source": "ins/var", "min": 0, "max": 5}}',
                 "HEARTBEAT_INTERVAL": "2.5",
                 "experiment": '{"experiment_id": "experiment-1"}',
             }
@@ -61,6 +63,10 @@ class TestConfig:
         assert result["EXTERNAL_ACTUATORS"] == {"flow": "ext_inst/ext_var"}
         assert result["SAFE_STOP_SETPOINTS"] == {"flow": 0}
         assert result["MEASUREMENT_INTERVALS"] == {"flow": 0.5}
+        assert result["VARIABLE_RANGES"] == {"flow": {"min": 0, "max": 10}}
+        assert result["SIMULATION_INPUTS"] == {
+            "heat": {"source": "ins/var", "min": 0, "max": 5}
+        }
         assert result["HEARTBEAT_INTERVAL"] == 2.5
         assert result["experiment"] == {"experiment_id": "experiment-1"}
 
@@ -83,6 +89,8 @@ class TestConfig:
             "EXTERNAL_ACTUATORS",
             "SAFE_STOP_SETPOINTS",
             "MEASUREMENT_INTERVALS",
+            "VARIABLE_RANGES",
+            "SIMULATION_INPUTS",
             "experiment",
         ]
         for key in json_keys:
@@ -97,6 +105,15 @@ class TestConfig:
 
         with pytest.raises(ValueError):
             config.load_config()
+
+    @pytest.mark.parametrize("value, expected", [("", None), ("90", 90.0)])
+    def test_load_config_parses_optional_pause_timeout(
+        self, config_mocks, value, expected
+    ):
+        # Rendered empty from comodo.yaml when it isn't set
+        config_mocks["env"]["PAUSE_TIMEOUT"] = value
+
+        assert config.load_config()["PAUSE_TIMEOUT"] == expected
 
     def test_load_config_raises_for_invalid_numeric_value(self, config_mocks):
         config_mocks["env"]["HEARTBEAT_INTERVAL"] = "not-a-number"

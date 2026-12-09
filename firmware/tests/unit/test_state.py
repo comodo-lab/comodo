@@ -53,8 +53,11 @@ class TestInstrumentState:
             "controller/command/start",
             f"instruments/{name}/configure",
             f"instruments/{name}/+/setpoint",
+            f"ui/manual_control/instruments/{name}/+/setpoint",
             "controller/event/end",
             "controller/command/stop",
+            "controller/command/pause",
+            "controller/command/resume",
         ]
         is_mocks["client_class"].assert_called_once()
         assert is_mocks["client_class"].call_args[1]["id"] == name
@@ -63,6 +66,7 @@ class TestInstrumentState:
         is_mocks["create_instrument"].assert_called_once_with(mock_config)
         assert istate._instrument == is_mocks["instrument"]
         assert istate.status == "initialising"
+        assert istate._paused is False
 
     def test_slots_are_protected(self, is_mocks):
         mock_config = is_mocks["config"]
@@ -230,7 +234,7 @@ class TestInstrumentState:
         mock_config = is_mocks["config"]
         istate = state.InstrumentState(mock_config)
         istate.status = "awaiting_experiment"
-        istate.instrument.config["experiment"] = {"some": "info"}
+        is_mocks["instrument"].load_live_config.return_value = True
 
         mock_msg = MockMessage(
             topic=f"instruments/{mock_config['INSTRUMENT_NAME']}/configure",
@@ -239,12 +243,27 @@ class TestInstrumentState:
         istate.awaiting_experiment_cb(istate.client, mock_msg)
 
         is_mocks["mqtt_val"].validate_message.assert_called_once()
-        is_mocks["mqtt_val"].validate_message.assert_called_once()
-        assert istate.instrument.config["experiment"] == {
-            "some": "info",
-            "some_other": "data",
-        }
+        is_mocks["instrument"].load_live_config.assert_called_once_with(
+            {"some_other": "data"}
+        )
         assert istate.status == "awaiting_experiment"
+
+    def test_awaiting_experiment_configure_invalid(self, is_mocks):
+        mock_config = is_mocks["config"]
+        istate = state.InstrumentState(mock_config)
+        istate.status = "awaiting_experiment"
+        is_mocks["instrument"].load_live_config.return_value = False
+
+        mock_msg = MockMessage(
+            topic=f"instruments/{mock_config['INSTRUMENT_NAME']}/configure",
+            payload=json.dumps({"temperature": {"calibration": {"scaling": 0}}}),
+        )
+        istate.awaiting_experiment_cb(istate.client, mock_msg)
+
+        is_mocks["instrument"].load_live_config.assert_called_once_with(
+            {"temperature": {"calibration": {"scaling": 0}}}
+        )
+        assert istate.status == "error"
 
     def test_awaiting_experiment_start_missing_id(self, is_mocks, capsys):
         mock_config = is_mocks["config"]
@@ -285,7 +304,7 @@ class TestInstrumentState:
         istate = state.InstrumentState(mock_config)
         istate.status = "awaiting_experiment"
 
-        with patch.object(state.InstrumentState, "running_cb") as mock_running_cb:
+        with patch.object(state.InstrumentState, "handle_setpoint") as mock_handle:
             mock_msg = MockMessage(
                 topic="instruments/inst/var/setpoint",
                 payload=json.dumps({"some": "setpoint"}),
@@ -296,7 +315,7 @@ class TestInstrumentState:
         is_mocks["client"].publish.assert_not_called()
         captured = capsys.readouterr()
         assert "WARNING:" not in captured.out
-        mock_running_cb.assert_called_once_with(istate.client, mock_msg, None)
+        mock_handle.assert_called_once_with(mock_msg)
         assert istate.status == "awaiting_experiment"
 
     def test_running_cb_incompatible_topic(self, is_mocks, capsys):
@@ -654,3 +673,246 @@ class TestInstrumentState:
             f"WARNING: Received {msg.topic} during safe stop. Ignoring..."
             in captured.out
         )
+
+    def test_running_cb_pause(self, is_mocks, capsys):
+        istate = state.InstrumentState(is_mocks["config"])
+        istate.status = "running"
+        msg = MockMessage(
+            topic="controller/command/pause",
+            payload=json.dumps({"experiment_id": "e-123", "source": "ui"}),
+        )
+
+        istate.running_cb(istate.client, msg)
+
+        assert istate.status == "paused"
+        assert istate._paused is True
+        assert istate.client.callback == istate.paused_cb
+        # The setpoints are held
+        is_mocks["instrument"].set_and_go_to_setpoint.assert_not_called()
+        captured = capsys.readouterr()
+        assert "Instrument test_instrument paused." in captured.out
+
+    @pytest.mark.parametrize("status", ["running", "paused"])
+    def test_pause(self, is_mocks, capsys, status):
+        istate = state.InstrumentState(is_mocks["config"])
+        istate.status = status
+
+        istate.pause()
+
+        assert istate.status == "paused"
+        assert istate._paused is True
+        assert istate.client.callback == istate.paused_cb
+        assert "Instrument test_instrument paused." in capsys.readouterr().out
+
+    def test_pause_in_error_recovers_to_paused(self, is_mocks):
+        istate = state.InstrumentState(is_mocks["config"])
+        istate.instrument.config["experiment"]["experiment_id"] = "e-123"
+        istate.status = "error"
+
+        istate.pause()
+
+        # In error until it recovers
+        assert istate.status == "error"
+        assert istate._paused is True
+        istate.recover_from_error()
+        assert istate.status == "paused"
+
+    def test_paused_cb_resume(self, is_mocks, capsys):
+        istate = state.InstrumentState(is_mocks["config"])
+        istate._paused = True
+        istate.status = "paused"
+        msg = MockMessage(
+            topic="controller/command/resume",
+            payload=json.dumps({"experiment_id": "e-123", "source": "ui"}),
+        )
+
+        istate.paused_cb(istate.client, msg)
+
+        assert istate.status == "running"
+        assert istate._paused is False
+        assert istate.client.callback == istate.running_cb
+        captured = capsys.readouterr()
+        assert "Instrument test_instrument resumed." in captured.out
+
+    @pytest.mark.parametrize(
+        "topic", ["controller/event/end", "controller/command/stop"]
+    )
+    def test_paused_cb_end_or_stop(self, is_mocks, topic):
+        istate = state.InstrumentState(is_mocks["config"])
+        istate.instrument.config["experiment"]["experiment_id"] = "e-123"
+        istate._paused = True
+        istate.status = "paused"
+        msg = MockMessage(topic=topic, payload=json.dumps({"experiment_id": "e-123"}))
+
+        istate.paused_cb(istate.client, msg)
+
+        assert istate.status == "awaiting_experiment"
+        assert istate._paused is False
+        assert istate.instrument.config["experiment"]["experiment_id"] is None
+
+    def test_paused_cb_setpoint(self, is_mocks):
+        # e.g. manual control, while the experiment is paused
+        istate = state.InstrumentState(is_mocks["config"])
+        istate._paused = True
+        istate.status = "paused"
+        msg = MockMessage(
+            topic="instruments/test_instrument/temperature/setpoint",
+            payload=json.dumps({"value": 450}),
+        )
+
+        istate.paused_cb(istate.client, msg)
+
+        assert istate.status == "paused"
+        is_mocks["instrument"].set_and_go_to_setpoint.assert_called_once_with(
+            "temperature", 450
+        )
+
+    def test_paused_cb_manual_setpoint(self, is_mocks):
+        istate = state.InstrumentState(is_mocks["config"])
+        istate._paused = True
+        istate.status = "paused"
+        msg = MockMessage(
+            topic="ui/manual_control/instruments/test_instrument/temperature/setpoint",
+            payload=json.dumps({"value": 450}),
+        )
+
+        istate.paused_cb(istate.client, msg)
+
+        assert istate.status == "paused"
+        is_mocks["instrument"].set_and_go_to_setpoint.assert_called_once_with(
+            "temperature", 450
+        )
+
+    @pytest.mark.parametrize("status", ["awaiting_experiment", "running"])
+    def test_manual_setpoint_ignored_unless_paused(self, is_mocks, capsys, status):
+        istate = state.InstrumentState(is_mocks["config"])
+        istate.instrument.config["experiment"]["experiment_id"] = (
+            None if status == "awaiting_experiment" else "e-123"
+        )
+        istate.status = status
+        topic = "ui/manual_control/instruments/test_instrument/temperature/setpoint"
+        msg = MockMessage(topic=topic, payload=json.dumps({"value": 450}))
+
+        istate.client.callback(istate.client, msg)
+
+        assert istate.status == status
+        is_mocks["instrument"].set_and_go_to_setpoint.assert_not_called()
+        captured = capsys.readouterr()
+        assert (
+            f"WARNING: Received manual setpoint {topic} while instrument is {status}. "
+            "Manual control is only allowed while paused. Ignoring..."
+        ) in captured.out
+
+    def test_paused_cb_setpoint_raises(self, is_mocks, capsys):
+        istate = state.InstrumentState(is_mocks["config"])
+        istate._paused = True
+        istate.status = "paused"
+        is_mocks["instrument"].set_and_go_to_setpoint.side_effect = Exception(
+            "instrument unreachable"
+        )
+        msg = MockMessage(
+            topic="instruments/test_instrument/temperature/setpoint",
+            payload=json.dumps({"value": 450}),
+        )
+
+        istate.paused_cb(istate.client, msg)
+
+        # Still paused once it recovers from the error
+        assert istate.status == "error"
+        assert istate._paused is True
+        assert istate._can_set_setpoint is False
+        captured = capsys.readouterr()
+        assert (
+            "ERROR: Failed to set the setpoint for temperature: instrument unreachable"
+            in captured.out
+        )
+
+    def test_paused_cb_incompatible_topic(self, is_mocks, capsys):
+        istate = state.InstrumentState(is_mocks["config"])
+        istate.status = "paused"
+        msg = MockMessage(
+            topic="controller/command/start",
+            payload=json.dumps({"experiment_id": "e-123"}),
+        )
+
+        istate.paused_cb(istate.client, msg)
+
+        assert istate.status == "paused"
+        captured = capsys.readouterr()
+        assert (
+            "WARNING: Received controller/command/start while instrument is paused. Ignoring..."
+            in captured.out
+        )
+
+    @pytest.mark.parametrize(
+        "experiment_id, paused, expected",
+        [
+            (None, False, "awaiting_experiment"),
+            (None, True, "awaiting_experiment"),
+            ("e-123", False, "running"),
+            ("e-123", True, "paused"),
+        ],
+    )
+    def test_recover_from_error(self, is_mocks, experiment_id, paused, expected):
+        istate = state.InstrumentState(is_mocks["config"])
+        istate.instrument.config["experiment"]["experiment_id"] = experiment_id
+        istate._paused = paused
+        istate.status = "error"
+
+        istate.recover_from_error()
+
+        assert istate.status == expected
+
+    @pytest.mark.parametrize(
+        "can_measure, can_set_setpoint", [(False, True), (True, False)]
+    )
+    def test_recover_from_error_only_when_it_can(
+        self, is_mocks, can_measure, can_set_setpoint
+    ):
+        istate = state.InstrumentState(is_mocks["config"])
+        istate._can_measure = can_measure
+        istate._can_set_setpoint = can_set_setpoint
+        istate.status = "error"
+
+        istate.recover_from_error()
+
+        assert istate.status == "error"
+
+    def test_recover_from_error_only_from_error(self, is_mocks):
+        istate = state.InstrumentState(is_mocks["config"])
+        istate.instrument.config["experiment"]["experiment_id"] = "e-123"
+        istate._paused = True
+        istate.status = "running"
+
+        istate.recover_from_error()
+
+        assert istate.status == "running"
+
+    def test_error_cb_paused(self, is_mocks):
+        with (
+            patch.object(state.InstrumentState, "paused_cb") as mock_paused,
+            patch.object(state.InstrumentState, "running_cb") as mock_run,
+        ):
+            istate = state.InstrumentState(is_mocks["config"])
+            istate.instrument.config["experiment"]["experiment_id"] = "e-123"
+            istate._paused = True
+            istate.status = "error"
+
+            mock_msg = MockMessage(
+                topic="controller/command/resume",
+                payload=json.dumps({"experiment_id": "e-123", "source": "ui"}),
+            )
+            istate.error_cb(istate.client, mock_msg)
+
+            mock_paused.assert_called_once()
+            mock_run.assert_not_called()
+
+    def test_reset_clears_pause(self, is_mocks):
+        istate = state.InstrumentState(is_mocks["config"])
+        istate._paused = True
+        istate.status = "paused"
+
+        istate.reset()
+
+        assert istate._paused is False
+        assert istate.status == "awaiting_experiment"

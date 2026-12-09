@@ -37,8 +37,17 @@ class TestUiConfig:
         config = UiConfig(sample_config_with_pid)
         instruments = config.ini_instrument_dict
         assert instruments == [
+            {
+                "name": "test_sensor/value",
+                "key": "calibration",
+                "value": '{"offset": 0, "scaling": 1}',
+            },
             {"name": "test_sensor/value", "key": "tolerance", "value": 0.5},
-            {"name": "test_spc/output", "key": "tolerance", "value": 1.0},
+            {
+                "name": "test_spc/output",
+                "key": "calibration",
+                "value": '{"offset": 0, "scaling": 1}',
+            },
         ]
 
     def test_pid_target_uses_sensor_range(self, sample_config_with_pid):
@@ -48,6 +57,23 @@ class TestUiConfig:
         assert target["min"] == 0
         assert target["max"] == 10
         assert target["default_setpoint"] == 2
+
+    def test_pid_target_has_its_actuator(self, sample_config_with_pid):
+        # Set directly instead while the setpoint controller isn't regulating
+        config = UiConfig(sample_config_with_pid)
+        target = next(d for d in config.param_dicts if d["name"] == "test_sensor/value")
+        assert target["spc"] == "test_sensor-value--test_spc-output"
+        assert target["actuator"] == {
+            "name": "test_spc/output",
+            "min": 0,
+            "max": 100,
+            "step": 1,
+        }
+
+    def test_actuator_without_spc_has_no_actuator(self, sample_config_yaml):
+        d = UiConfig(sample_config_yaml).param_dicts[0]
+        assert "spc" not in d
+        assert "actuator" not in d
 
     def test_ini_data_dict_structure(self, sample_config_yaml):
         config = UiConfig(sample_config_yaml)
@@ -81,8 +107,17 @@ class TestUiConfig:
         config = UiConfig(sample_config_yaml)
         instruments = config.ini_instrument_dict
         assert instruments == [
-            {"name": "test_sensor/reading", "key": "tolerance", "value": 1.0},
+            {
+                "name": "test_actuator/output",
+                "key": "calibration",
+                "value": '{"offset": 0, "scaling": 1}',
+            },
             {"name": "test_actuator/output", "key": "tolerance", "value": 0.5},
+            {
+                "name": "test_sensor/reading",
+                "key": "calibration",
+                "value": '{"offset": 0, "scaling": 1}',
+            },
         ]
 
     def test_ini_spc_dict(self, sample_config_with_pid):
@@ -96,21 +131,46 @@ class TestUiConfig:
                 "k_aw": 0.05,
                 "k_df": 0.01,
                 "max_rate": None,
+                "disable_on_pause": True,
             }
         ]
+
+    def test_ini_spc_dict_disable_on_pause(self, sample_config_with_pid):
+        with open(sample_config_with_pid) as f:
+            content = f.read()
+        with open(sample_config_with_pid, "w") as f:
+            f.write(
+                content.replace(
+                    "          K_DF: 0.01\n",
+                    "          K_DF: 0.01\n          disable_on_pause: false\n",
+                )
+            )
+        assert (
+            UiConfig(sample_config_with_pid).ini_spc_dict[0]["disable_on_pause"]
+            is False
+        )
 
     def test_ini_spc_dict_max_rate(self, sample_config_with_pid):
         with open(sample_config_with_pid) as f:
             content = f.read()
         with open(sample_config_with_pid, "w") as f:
-            f.write(content.replace("          K_DF: 0.01\n", "          K_DF: 0.01\n          MAX_RATE: 5.0\n"))
+            f.write(
+                content.replace(
+                    "          K_DF: 0.01\n",
+                    "          K_DF: 0.01\n          MAX_RATE: 5.0\n",
+                )
+            )
         assert UiConfig(sample_config_with_pid).ini_spc_dict[0]["max_rate"] == 5.0
 
     def test_ini_spc_dict_defaults_missing_values(self, sample_config_with_pid):
         with open(sample_config_with_pid) as f:
             content = f.read()
         with open(sample_config_with_pid, "w") as f:
-            f.write(content.replace("          K_AW: 0.05\n", "").replace("          K_DF: 0.01\n", ""))
+            f.write(
+                content.replace("          K_AW: 0.05\n", "").replace(
+                    "          K_DF: 0.01\n", ""
+                )
+            )
         config = UiConfig(sample_config_with_pid)
         row = config.ini_spc_dict[0]
         assert row["k_p"] == 10.0

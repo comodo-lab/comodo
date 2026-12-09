@@ -424,6 +424,87 @@ class TestHandleInstrumentHeartbeat:
         assert state.instruments_ready == False
         assert handle_i_hb_mocks["messages"]() == []
 
+    @pytest.fixture
+    def paused_hb_mocks(self, handle_i_hb_mocks):
+        state = handle_i_hb_mocks["state"]
+        handle_i_hb_mocks["hb_valid"].return_value = True
+        state.status = "running"
+        state.experiment_id = "D123-456"
+        state.instrument_states["furnace"]["state"] = {"status": "running"}
+        heartbeat = {
+            "state": {"status": "paused"},
+            "setpoints": {},
+            "config": {"tolerance": 1, "experiment_id": "D123-456"},
+        }
+        yield {**handle_i_hb_mocks, "heartbeat": heartbeat}
+
+    def test_paused_instrument_pauses_experiment(self, paused_hb_mocks, capsys):
+        state = paused_hb_mocks["state"]
+        state.config.globals["on_experiment_failure"] = "pause"
+
+        handle_instrument_heartbeat(state, paused_hb_mocks["heartbeat"], "furnace")
+
+        captured = capsys.readouterr()
+        assert (
+            "ERROR: Instrument furnace paused while experiment D123-456 was running."
+            in captured.out
+        )
+        assert "Stopping experiment..." not in captured.out
+        assert state.instrument_states["furnace"]["state"] == {"status": "paused"}
+        state.pause_after_failure.assert_called_once()
+        messages = paused_hb_mocks["messages"]()
+        assert [m.topic for m in messages] == [
+            "error/controller",
+            "controller/command/pause",
+        ]
+        assert json.loads(messages[0].payload)["code"] == "instrument_paused"
+        assert json.loads(messages[1].payload) == {
+            "experiment_id": "D123-456",
+            "source": "controller",
+        }
+
+    def test_paused_instrument_stops_experiment_if_failures_stop(
+        self, paused_hb_mocks, capsys
+    ):
+        state = paused_hb_mocks["state"]
+        state.config.globals["on_experiment_failure"] = "stop"
+
+        handle_instrument_heartbeat(state, paused_hb_mocks["heartbeat"], "furnace")
+
+        captured = capsys.readouterr()
+        assert "Stopping experiment..." in captured.out
+        state.pause_after_failure.assert_called_once()
+        messages = paused_hb_mocks["messages"]()
+        assert [m.topic for m in messages] == [
+            "error/controller",
+            "controller/command/stop",
+        ]
+        assert json.loads(messages[0].payload)["code"] == "instrument_paused"
+        assert json.loads(messages[1].payload) == {"experiment_id": "D123-456"}
+
+    def test_still_paused_instrument_ignored(self, paused_hb_mocks):
+        # No race condition when instrument should be resuming
+        state = paused_hb_mocks["state"]
+        state.config.globals["on_experiment_failure"] = "pause"
+        state.instrument_states["furnace"]["state"] = {"status": "paused"}
+
+        handle_instrument_heartbeat(state, paused_hb_mocks["heartbeat"], "furnace")
+
+        state.pause_after_failure.assert_not_called()
+        assert paused_hb_mocks["messages"]() == []
+
+    @pytest.mark.parametrize("status", ["paused", "stopping", "error"])
+    def test_paused_instrument_ignored_if_not_running(self, paused_hb_mocks, status):
+        state = paused_hb_mocks["state"]
+        state.config.globals["on_experiment_failure"] = "pause"
+        state.status = status
+
+        handle_instrument_heartbeat(state, paused_hb_mocks["heartbeat"], "furnace")
+
+        assert state.instrument_states["furnace"]["state"] == {"status": "paused"}
+        state.pause_after_failure.assert_not_called()
+        assert paused_hb_mocks["messages"]() == []
+
 
 class TestHeartbeatValid:
     @pytest.fixture
@@ -453,7 +534,7 @@ class TestHeartbeatValid:
         state.status = "awaiting_instruments"
         state.get_expected_heartbeat("furnace")["experiment"] = {
             "experiment_id": "D123-456",
-            "temperature": {"offset": 273},
+            "temperature": {"calibration": {"offset": 273}},
         }
         heartbeat = {"config": copy.deepcopy(hb_valid_mocks["expected_hb_config"])}
         heartbeat["config"]["experiment"] = {
@@ -487,6 +568,38 @@ class TestHeartbeatValid:
         assert len(messages) == 1
         assert messages[0].topic == "controller/command/stop"
         assert json.loads(messages[0].payload)["experiment_id"] == "D123-456"
+
+    def test_invalid_heartbeat_pauses_if_failures_pause(self, hb_valid_mocks, capsys):
+        state = hb_valid_mocks["state"]
+        state.status = "running"
+        state.config.globals["on_experiment_failure"] = "pause"
+        heartbeat = {"config": {"some": "nonsense"}}
+
+        res = heartbeat_valid(state, heartbeat, "furnace")
+
+        assert res == False
+        hb_valid_mocks["pub_err"].invalid_instrument_config.assert_called_once()
+        assert "Stopping experiment..." not in capsys.readouterr().out
+        messages = hb_valid_mocks["messages"]()
+        assert len(messages) == 1
+        assert messages[0].topic == "controller/command/pause"
+        assert json.loads(messages[0].payload) == {
+            "experiment_id": "D123-456",
+            "source": "controller",
+        }
+
+    @pytest.mark.parametrize("on_failure", ["pause", "stop"])
+    def test_invalid_heartbeat_tolerated_while_paused(self, hb_valid_mocks, on_failure):
+        state = hb_valid_mocks["state"]
+        state.status = "paused"
+        state.config.globals["on_experiment_failure"] = on_failure
+        heartbeat = {"config": {"some": "nonsense"}}
+
+        res = heartbeat_valid(state, heartbeat, "furnace")
+
+        assert res == False
+        hb_valid_mocks["pub_err"].invalid_instrument_config.assert_not_called()
+        assert hb_valid_mocks["messages"]() == []
 
 
 class TestHandleSpcHeartbeat:
@@ -596,6 +709,23 @@ class TestSpcHeartbeatValid:
         spc_hb_valid_mocks["pub_err"].invalid_spc_config.assert_not_called()
         assert spc_hb_valid_mocks["messages"]() == []
 
+    def test_checks_disable_on_pause_if_sent(self, spc_hb_valid_mocks):
+        state = spc_hb_valid_mocks["state"]
+        state.status = "running"
+        state.get_expected_spc_config(self.SPC_ID)["disable_on_pause"] = False
+        expected_pid = spc_hb_valid_mocks["expected_pid"]
+        valid = {"config": {"pid": expected_pid, "disable_on_pause": False}}
+        invalid = {"config": {"pid": expected_pid, "disable_on_pause": True}}
+
+        assert spc_heartbeat_valid(state, valid, self.SPC_ID) == True
+        assert spc_heartbeat_valid(state, invalid, self.SPC_ID) == False
+
+        spc_hb_valid_mocks["pub_err"].invalid_spc_config.assert_called_once_with(
+            self.SPC_ID,
+            {**expected_pid, "disable_on_pause": False},
+            {**expected_pid, "disable_on_pause": True},
+        )
+
     def test_invalid_heartbeat_settling_does_not_raise(
         self, spc_hb_valid_mocks, capsys
     ):
@@ -629,3 +759,33 @@ class TestSpcHeartbeatValid:
         assert len(messages) == 1
         assert messages[0].topic == "controller/command/stop"
         assert json.loads(messages[0].payload)["experiment_id"] == "D123-456"
+
+    def test_invalid_heartbeat_pauses_if_failures_pause(self, spc_hb_valid_mocks):
+        state = spc_hb_valid_mocks["state"]
+        state.status = "running"
+        state.config.globals["on_experiment_failure"] = "pause"
+        expected_pid = spc_hb_valid_mocks["expected_pid"]
+        heartbeat = {"config": {"pid": {**expected_pid, "k_p": 1.0}}}
+
+        res = spc_heartbeat_valid(state, heartbeat, self.SPC_ID)
+
+        assert res == False
+        spc_hb_valid_mocks["pub_err"].invalid_spc_config.assert_called_once()
+        messages = spc_hb_valid_mocks["messages"]()
+        assert [m.topic for m in messages] == ["controller/command/pause"]
+
+    @pytest.mark.parametrize("on_failure", ["pause", "stop"])
+    def test_invalid_heartbeat_tolerated_while_paused(
+        self, spc_hb_valid_mocks, on_failure
+    ):
+        state = spc_hb_valid_mocks["state"]
+        state.status = "paused"
+        state.config.globals["on_experiment_failure"] = on_failure
+        expected_pid = spc_hb_valid_mocks["expected_pid"]
+        heartbeat = {"config": {"pid": {**expected_pid, "k_p": 1.0}}}
+
+        res = spc_heartbeat_valid(state, heartbeat, self.SPC_ID)
+
+        assert res == False
+        spc_hb_valid_mocks["pub_err"].invalid_spc_config.assert_not_called()
+        assert spc_hb_valid_mocks["messages"]() == []

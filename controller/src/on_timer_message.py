@@ -16,7 +16,7 @@ def on_timer_message(client, msg, obj):
     but keeps the controller callback available, as opposed to using time.sleep() in the controller,
     which would block the callback.
     The timer client is used to wait for the instruments to be ready before starting the experiment,
-    and to wait for the setpoint duration before moving to the next setpoint.
+    and to wait for the setpoint duration before moving to the next setpoint (holding it while paused).
     """
     try:
         message = mqtt_val.validate_message(msg.topic, msg.payload)
@@ -89,11 +89,16 @@ def on_timer_message(client, msg, obj):
         except KeyError as e:
             pub_err.missing_keys(msg, e)
             return
-        # Start timer for setpoint
-        t0 = t.time()
-        while obj.status == "running":
+        # Start timer for setpoint, which only counts while running, so it holds while paused
+        elapsed = 0
+        last_check = t.time()
+        while obj.status in ["running", "paused"]:
             t.sleep(timer_check_frequency)
-            if t.time() - t0 > duration:
+            now = t.time()
+            if obj.status == "running":
+                elapsed += now - last_check
+            last_check = now
+            if elapsed > duration:
                 mqtt.MQTTPublisher.get_instance().publish(
                     "controller/command/run",
                     json.dumps({"experiment_id": message["experiment_id"]}),

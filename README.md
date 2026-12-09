@@ -174,7 +174,7 @@ That is, at the top level, the file is divided into two main sections: `global` 
 ### Global Settings
 Experiment global settings are defined in the `global` section of the `comodo.yaml` file.
 
-All of the settings below are required, and must be positive numbers:
+All of the settings below are required, and must be positive numbers, unless stated otherwise:
 - `heartbeat`:
   - `interval`: Time in seconds between heartbeat messages, for the controller, instruments and setpoint controllers.
 - `instrument_setup`:
@@ -184,6 +184,13 @@ All of the settings below are required, and must be positive numbers:
   - `max_missed_heartbeats`: Number of consecutive heartbeats an instrument may miss before it is considered unresponsive.
   - `bad_state_tolerance`: Number of consecutive controller heartbeats an instrument may report a bad state before the experiment errors.
   - `missed_setpoint_tolerance`: Number of experiment time steps (of the experiment's resolution) an instrument may take to reach its setpoint before the experiment errors.
+  - `on_experiment_failure` (optional): What to do when an experiment fails, `stop` (default) or `pause`.
+    With `stop`, the controller stops the experiment, and instruments safe stop if they lose the controller.
+    With `pause`, the controller pauses the experiment instead, to give someone the chance to fix it and resume it, for up to `pause_timeout`.
+    Instruments that lose the controller pause too, and only safe stop if it isn't back within `pause_timeout` + 10 seconds.
+    If the controller is back in time, it sees them paused and pauses the experiment, setpoint controllers included.
+  - `pause_timeout` (required with `pause`): Time in seconds a failure pause may last before the experiment is stopped.
+    A pause from the UI never times out.
 - `watchdog`: The watchdog checks that the controller is alive, by listening to its heartbeats.
   - `interval`: Expected time in seconds between controller heartbeats. The watchdog checks slightly more often than this.
   - `timeout`: Time in seconds without a controller heartbeat before the watchdog raises an error.
@@ -200,6 +207,8 @@ global:
     max_missed_heartbeats: 3
     bad_state_tolerance: 7
     missed_setpoint_tolerance: 7
+    on_experiment_failure: pause
+    pause_timeout: 600
   watchdog:
     timeout: 5
     interval: 1
@@ -219,9 +228,18 @@ Each instrument can have the following properties:
   To add support for a new instrument, see [instrument modules](firmware/README.md#instrument-modules) in the firmware README.
 - `address`: [required] The address of the instrument.
   This can be an IP address and port (e.g., `192.168.1.10:502`), a serial port (e.g., `/dev/ttyUSB0`), or any other identifier required to communicate with the instrument.
+  Serial addresses (e.g., `/dev/ttyUSB0`) cannot be shared by multiple instruments: each instrument's firmware runs in its own container, so instruments sharing one can mix up each other's messages. The configuration is rejected if several (not simulated) instruments share one.
+  An I2C bus (e.g., `/dev/i2c-1`) can be shared, as long as each instrument on it has its own `device_id` (its I2C address).
+- `device_id`: [optional] The id of the device at its `address`, for instruments that need one (e.g., the Modbus address of a controller on a serial port).
+  How it is used, and its default if not given, depends on the instrument's firmware.
 - `simulate`: [optional] A boolean flag indicating whether the instrument should be run in simulation mode.
   If set to `true`, the instrument will not attempt to communicate with the physical device, and will instead simulate its behavior.
   Defaults to `false`.
+- `simulation_inputs`: [optional] A map of the inputs the instrument's firmware may follow in simulation mode,
+  using expected names as keys, and variable sources as values (as `instrument/variable`, each with a sensor),
+  e.g., `{power: furnace/temperature}` for a transformer powering a furnace.
+  In simulation mode, the instrument receives their measurements.
+  Which names are expected, and how they are used, depends on the instrument's firmware.
 - [`variables`](#variables): [required] The list of named variable(s) monitored or controlled by the instrument.
 
 #### Variables
@@ -231,6 +249,8 @@ Variables represent specific measurement points in an instrument.
 Each variable can have the following properties:
 - `min`: [required] The minimum value the variable can take.
 - `max`: [required] The maximum value the variable can take.
+  The instrument's firmware refuses any setpoint outside `min` and `max`,
+  so the `default_setpoint` and `safe_stop_setpoint` must be within them.
 - `unit`: [optional] The unit of the variable (e.g., `°C`, `Pa`, `m/s`).
 - `default_setpoint`: The setpoint used as a baseline for the variable. Used as a default value, and at the end of any experiment.
   Required if the variable has an actuator, or if it is the `external_sensor` of a setpoint controller.
@@ -283,8 +303,11 @@ A setpoint controller can have the following properties:
 - `K_AW`: [optional] The anti-windup gain. Defaults to 0 (disabled).
 - `K_DF`: [optional] The derivative filtering time constant. Defaults to 0 (disabled).
 - `MAX_RATE`: [optional] The maximum rate of change of the actuator's setpoint, in units per second. Defaults to unlimited (Null).
+- `disable_on_pause`: [optional] Whether the setpoint controller is deactivated when the experiment is paused.
+  If true, the actuator will hold its setpoint, which might make the driving variable drift away from its desired setpoint.
+  If false, the spc attempts to keep the driving variable at its desired setpoint, and the actuator will continue to receive setpoints from the spc.
 
-The PID gains can also be changed from the UI, while no experiment is running.
+The PID gains and `disable_on_pause` can also be changed from the UI, while no experiment is running.
 
 For example, to control the `mass_flow` actuator based on the readings of the `pressure` sensor:
 ```yaml
@@ -361,7 +384,8 @@ The following environment variables can be set in `compose/.env`:
 - `DATA_HOST` is the address of your InfluxDB and Grafana instances (the data stack).
     If the data stack runs on this machine, leave this empty.
     If you're using a remote InfluxDB instance, set this to the appropriate IP address or FQDN.
-    It is also used by your browser to show the Grafana dashboard in the UI (as `localhost` if empty).
+    It is also used by your browser to show the Grafana dashboard in the UI, so it must be reachable from it.
+    If empty, the UI uses the address you opened it with (e.g. `http://10.1.2.3:3000` for the UI at `http://10.1.2.3:8501`).
 - `FIRMWARE_HOST` is optional. If you're running the Comodo stack locally, leave this empty or comment it out.
     It is only needed if you are deploying the stack from the controller host to a remote host.
     It should be the address of the host where the firmware for the sensors and actuators will run.
@@ -380,6 +404,7 @@ The following environment variables can be set in `compose/.env`:
 - `INFLUX_ORG` is the organization name in InfluxDB.  You can set this to whatever you like.
 - `GRAFANA_DASHBOARD_URL` is optional. If not set (empty or commented out), the default dashboard will be used.
   If set, it overrides the URL of the Grafana dashboard to be embedded in the Comodo UI.
+  It is used as is, so use an address every browser can reach (not `localhost`, which only works on the machine running Grafana).
   See [how to generate a url in this section](#publishing-a-grafana-dashboard).
 - `COMODO_TAG` is optional. The tag of the published Comodo images to deploy, `latest` if not set.
   It is not used when the images are built from the local code (`./comodo.sh --deploy -b`), which are tagged `local`.
@@ -430,6 +455,9 @@ Useful options (run `./comodo.sh --help` for all of them):
 - `-f`: Recreate every container (always use if `comodo.yaml` changed), rather than only those whose compose configuration changed.
 - `-l`: Deploy all the stacks on this machine, ignoring the `*_HOST` variables.
 - `-b`: Build the Comodo images from this repository, rather than using the published ones (always true if `DEVELOPER=true`).
+- `-o <stacks>`: Only deploy these stacks (comma separated, from `mqtt`, `data`, `firmware` and `core`), leaving the others as they are.
+  e.g. `./comodo.sh --deploy -f -o firmware` after changing an instrument in `comodo.yaml` or a firmware module.
+  The stacks deployed still need the others running, e.g. the broker. It can't be used with `-t`, as the tests replace every stack.
 
 To deploy by hand instead, `./utils/contexts.sh` prints the commands to run, in order (see [manual deployment](#manual-deployment)).
 
@@ -451,7 +479,7 @@ To deploy Comodo by hand, follow these steps:
 
 ### Bringing Comodo down
 To bring the stacks down, run `./comodo.sh --down`, which brings down the core, firmware, data and MQTT stacks, in that order.
-Add `-l` if they were deployed with it, and `-y` to bring them down without being asked.
+Add `-l` if they were deployed with it, `-y` to bring them down without being asked, and `-o <stacks>` to only bring down some of them.
 By hand, run the `down` equivalent of the deployment commands from `./utils/contexts.sh`, in reverse order (with the same contexts for remote stacks).
 
 If you want to start from scratch, add `-v` to the `down` commands, which also removes the volumes:
@@ -489,7 +517,10 @@ There is a fifth compose file, `compose/debug.yaml`, which can be used to deploy
 All components communicate through MQTT messages. Every message must match the [message schema](schemas/mqtt_schema.yaml), which the monitor checks.
 Telegraf subscribes to all topics and stores the messages in InfluxDB, which is where Grafana reads them from.
 The main topics are:
-- `ui/start`, `ui/stop`, `ui/reset`: The UI asks the controller to start or stop an experiment, or to reset the instruments and setpoint controllers.
+- `ui/start`, `ui/stop`, `ui/pause`, `ui/resume`, `ui/reset`: The UI asks the controller to start, stop, pause or resume an experiment, or to reset the instruments and setpoint controllers.
+- `ui/manual_control/instruments/<instrument>/<variable>/setpoint`: Setpoints set by hand from the UI, straight to the instruments and setpoint controllers,
+  which only act on them while the experiment is paused (so manual control doesn't depend on the controller).
+- `ui/manual_control/setpoint_controllers/<id>/pause` and `.../resume`: Pause or activate a setpoint controller while the experiment is paused.
 - `controller/command/...`, `controller/event/...`: The experiment life cycle, published by the controller (e.g. `controller/command/start`, `controller/event/end`).
   Instruments and setpoint controllers listen to these to start and stop, and to `controller/command/reset`, which the controller publishes when it starts (or when asked by the UI), to go back to their defaults.
 - `controller/heartbeat`: The controller's health and state, watched by the controller and firmware's watchdogs (to safely stop the system if the controller goes quiet), and shown in the UI.

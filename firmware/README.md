@@ -6,6 +6,9 @@ An instrument is understood as a device with a unique address, which may monitor
 
 - [Firmware](#firmware)
   - [Configuration](#configuration)
+    - [Experiment's live configuration](#experiments-live-configuration)
+      - [Tolerance](#tolerance)
+      - [Calibration](#calibration)
     - [Generating the compose/firmware.yaml](#generating-the-composefirmwareyaml)
   - [Structure and life cycle](#structure-and-life-cycle)
     - [Safe stop](#safe-stop)
@@ -22,6 +25,7 @@ The expected environment variables are:
 - `INSTRUMENT_NAME`: The instrument id.
 - `FIRMWARE`: The name of the [module](#instrument-modules) to be used (should match the name of the module in the `src/instruments` directory). If unset, or if "generic_instrument" is specified, the firmware will use the generic instrument class to simulate the instrument.
 - `ADDRESS`: The address at which the instrument is contacted (e.g. a serial port, an IP address, etc.).
+- `DEVICE_ID`: [optional] The id of the device at its `ADDRESS` (e.g. its Modbus address), for modules that need one. Empty if not given, in which case the module should use its own default.
 - `SIMULATE`: `true` if the instrument should be simulated, `false` otherwise. Defaults to `true`.
 - `ACTIVE_VARIABLES`: A list of the variables that the instrument should monitor and/or control.
 - `DEFAULT_SETPOINTS`: A dictionary of the default setpoints for each variable in the form `{variable: setpoint}`.
@@ -30,10 +34,81 @@ The expected environment variables are:
 - `SAFE_STOP_SETPOINTS`: A dictionary of the safe stop setpoints for each variable in the form `{variable: setpoint}`. Used when the instrument [safe stops](#safe-stop).
 - `MEASUREMENT_INTERVALS`: A dictionary of the measurement intervals, in seconds, for each variable in the form `{variable: interval}`.
   A measurement tick is started for each variable in this dictionary.
+- `VARIABLE_RANGES`: A dictionary of the range of each variable, from its `min` and `max` in `comodo.yaml`, in the form `{variable: {"min": min, "max": max}}`.
+- `SIMULATION_INPUTS`: A dictionary of the inputs the instrument's simulation may follow (its `simulation_inputs` in `comodo.yaml`),
+  using expected names as keys, and `instrument/variable` sources as values, with their range,
+  in the form `{name: {"source": "instrument/variable", "min": min, "max": max}}`.
+  In simulation mode, the instrument listens to their measurements, and saves them in `previous_measurements` (as `"instrument/variable"`).
+  The instrument modules may use them, in the `simulate` method, getting each by name with `simulation_input(name)`.
 - `HEARTBEAT_INTERVAL`: The interval, in seconds, at which the firmware publishes its heartbeat.
 - `MAX_MISSED_HEARTBEATS`: The number of controller heartbeats that can be missed before the instrument [safe stops](#safe-stop). Defaults to 3.
   Set from `global.experiment_monitoring.max_missed_heartbeats` in `comodo.yaml`.
+- `ON_EXPERIMENT_FAILURE`: `stop` (default) or `pause`, to determine what the instrument should do when an experiment fails.
+  Set from `global.experiment_monitoring.on_experiment_failure` in `comodo.yaml`.
+- `PAUSE_TIMEOUT`: seconds a failure pause may last (empty unless experiment failure is set to `pause`)
+  Set from `global.experiment_monitoring.pause_timeout` in `comodo.yaml`.
 
+### Experiment's live configuration
+Further configuration can be set for each instrument via the `instruments/{name}/configure` topic.
+The controller sends it before starting an experiment, from the `config.instruments` section of the experiment,
+and the firmware only accepts it while awaiting an experiment.
+Its `load_live_config` method saves each key of the message under `experiment` in the instrument's configuration,
+which is reported in the heartbeat.
+Anything can be passed, as long as it is valid JSON, but the firmware needs to be set up to use it.
+Per variable, the controller uses [`tolerance`](#tolerance), and the base instrument class uses [`calibration`](#calibration).
+For example, the message for an instrument with `temperature` and `power` variables could be:
+```json
+{
+  "temperature": {
+    "tolerance": 0.1,
+    "calibration": {
+      "offset": 273,
+      "scaling": 0.7
+    }
+  },
+  "power": {
+    "tolerance": 1.5
+  }
+}
+```
+Before sending it, the controller rejects live configuration for instruments that are not in `comodo.yaml`,
+and variable configurations that are not objects.
+
+#### Tolerance
+The tolerance is a value that defines the acceptable deviation from the setpoint.
+It is used to determine when a measurement is considered to be within the acceptable range.
+This check is performed outside of the firmware, by the controller,
+so a tolerance is required for every variable that drives an actuator.
+
+#### Calibration
+Each variable can be calibrated with an `offset` and a `scaling`.
+Real measurements are then reported as `offset + scaling * measurement`, and setpoints are converted back
+(`(setpoint - offset) / scaling`) before being sent to the instrument, so that the instrument measures the setpoint.
+Setpoints are checked against the variable's range before being converted.
+Simulated measurements are not calibrated, they are considered *true* values.
+The calibration is applied by the `calibrate` and `anti_calibrate` methods of the base instrument class.
+
+Calibrations are optional, and default to no calibration (an `offset` of 0 and a `scaling` of 1):
+If a calibration has a value that is not a number, or a `scaling` of 0, nothing is saved, and the status is set to `error`.
+The calibration in use is reported in the heartbeat, under `experiment`.
+The controller compares it with the one it sent, and stops the experiment if they differ.
+
+> [!WARNING]
+> **The value sent to the instrument is not checked against its range.**
+> The range (`min` and `max` in `comodo.yaml`) is checked on the calibrated setpoint, before it is converted,
+> so with a calibration the value sent to the instrument can be outside its range.
+> For example, with an `offset` of 273 and a range of 0 to 1000, a setpoint of 100 sends -173 to the instrument.
+>
+> **Safe stop and default setpoints are calibrated too.**
+> They are converted with the calibration in use, like any other setpoint, and the calibration stays in use after the experiment ends.
+> This may be intended (e.g. a valve whose closed state reads 1, with an `offset` of -1, still closes on a safe stop setpoint of 0),
+> but with the example above, a safe stop setpoint of 0 sends -273 to the instrument.
+>
+> Only use calibrations you are sure of, and check what the calibrated setpoints send to each instrument,
+> _especially the safe stop and default setpoints_.
+> The firmware logs every setpoint sent to a real instrument, with the value it receives, e.g.
+> `Setting setpoint for 'furnace/temperature': 100.0. Instrument will receive: -173.0.`
+> (see the instrument's logs with `docker compose -f compose/firmware.yaml logs -f furnace`).
 
 ### Generating the compose/firmware.yaml
 
@@ -42,6 +117,9 @@ In a standard deployment, these are extracted from the `comodo.yaml` file and te
 docker compose -f "./firmware/compose.gen.yaml" run --rm compose-gen
 ```
 from the comodo repository root (where the `comodo.yaml` file is located). `./utils/contexts.sh` (and so `./comodo.sh --deploy`) also runs this step.
+
+The template is tested with the firmware's tests ([`tests/unit/test_compose_gen.py`](tests/unit/test_compose_gen.py)).
+For tests to be valid, both `compose.gen.yaml` and `requirements.txt` must have the same pinned versions for `jinja2-cli` and `Jinja2`.
 
 The `compose/firmware.yaml` file then provides the stack of instrument firmware containers, each with its own configuration,
 as well as a container for each setpoint controller.
@@ -91,8 +169,13 @@ When an experiment is started (`controller/command/start`), the instrument store
 The instrument will continue to take measurements and set setpoints.
 When an experiment ends or is stopped (`controller/event/end` or `controller/command/stop`), the instrument goes back to its default setpoints,
 clears the experiment id, and the status is set back to `awaiting_experiment`.
+While running, the experiment can be paused (`controller/command/pause`), and the status is set to `paused`:
+the instrument holds its setpoints, but still accepts new ones, until it is resumed (`controller/command/resume`),
+ended, stopped or reset.
+Manual control setpoints from the UI (`ui/manual_control/instruments/<instrument_name>/<variable>/setpoint`) are only set while paused,
+and ignored with a warning otherwise. They don't need the controller, so the instruments can still be set by hand if it is down.
 
-At any point, if the instrument cannot take a measurement (the measurement is `None`) or set a setpoint (`go_to_setpoint` raises an exception), the status is set to `error`. The instrument will nonetheless continue to try to take measurements and set setpoints, and if it succeeds, the status will be set back to `awaiting_experiment` or `running`, depending on whether an experiment is running or not.
+At any point, if the instrument cannot take a measurement (the measurement is `None`) or set a setpoint (`go_to_setpoint` raises an exception, or the setpoint is outside the variable's range in `VARIABLE_RANGES`), the status is set to `error`. The instrument will nonetheless continue to try to take measurements and set setpoints, and if it succeeds, the status will be set back to `awaiting_experiment`, `paused` or `running`, depending on whether an experiment is running (and paused) or not.
 
 The measurement and heartbeat ticks, and the watchdog, will continue to run indefinitely, unless an unexpected error occurs.
 Failing to publish a message (e.g. if the broker can't be reached) is not one: it is only logged, so the instrument keeps running, and can safe stop, while offline.
@@ -146,6 +229,7 @@ The status of an instrument can only be one of the following:
 - `initialising`: The instrument is being initialised, and is not yet ready to take measurements or set setpoints.
 - `awaiting_experiment`: The instrument is taking measurements and ready to set setpoints, but is waiting for an experiment to be started.
 - `running`: The instrument is taking measurements and setting setpoints as expected.
+- `paused`: The experiment is paused: the instrument holds its setpoints, but still accepts new ones.
 - `error`: The instrument is unable to take measurements and/or set setpoints.
 - `safe_stop`: The controller hasn't been heard from in time, so the instrument went to its safe stop setpoints (see [safe stop](#safe-stop)).
 
@@ -157,6 +241,7 @@ stateDiagram-v2
     state continue <<join>>
     state "awaiting_experiment" as waiting
     state "running" as running
+    state "paused" as paused
     state "error" as error
     state "safe_stop" as safe_stop
 
@@ -167,7 +252,12 @@ stateDiagram-v2
     waiting --> error: cannot measure or set setpoint
     running --> waiting: experiment stopped
     running --> error: cannot measure or set setpoint
+    running --> paused: experiment paused, or controller lost (with pause)
+    paused --> running: experiment resumed
+    paused --> waiting: experiment stopped
+    paused --> error: cannot measure or set setpoint
     error --> running: recovered, has experiment
+    error --> paused: recovered, has paused experiment
     error --> waiting: recovered, no experiment
 
     safe_stop --> continue: reset
@@ -187,6 +277,15 @@ Once armed, it listens to the controller's heartbeat (`controller/heartbeat`), a
 - The experiment id is cleared, and the status is set to `safe_stop`.
 - The error is printed, and published on `error/instrument` (with `code` `safe_stop`) if the broker can be reached.
 
+With `ON_EXPERIMENT_FAILURE` set to `pause`, during an experiment, the watchdog pauses the instrument instead, so someone has the chance to fix the problem:
+- The instrument holds its setpoints, and reports `paused` (or stays in `error` until it recovers, and then goes back to `paused`), as when the experiment is paused.
+- The pause is printed, and published on `error/instrument` (with `code` `controller_lost`) if the broker can be reached.
+- If the controller is still silent `PAUSE_TIMEOUT` + 10 seconds later, it safe stops. The extra 10 seconds let a controller that is still alive
+  (e.g. the instrument lost the network) stop the experiment itself once its own pause times out, which is clearer in the MQTT history.
+- If the controller comes back, the instrument stays paused, until the experiment is resumed (or stopped), so someone checks it first.
+
+Without an experiment there is nothing to pause, so it safe stops as with `stop`.
+
 If the instrument is not running an experiment, any heartbeat is valid. If it is running an experiment, the watchdog only counts a heartbeat from the controller as valid if it is for the same experiment. This way, if the controller restarts and loses the experiment, or if the experiment's end or stop was missed, the instrument will safe stop, instead of continuing to run an experiment that the controller doesn't know about.
 
 While in `safe_stop`, the instrument ignores everything (including setpoints, e.g. from a setpoint controller, and experiment starts or stops) except a reset (`controller/command/reset`), which the controller sends when it starts, or when asked from the UI.
@@ -199,8 +298,9 @@ The firmware subscribes to the following MQTT topics:
 - `controller/command/start`: To fetch the experiment id and start an experiment (move to `running` status).
 - `instruments/<instrument_name>/+/setpoint`: The desired setpoint for the variable identified by the wildcard.
   Setpoints are sent by the controller, or by a setpoint controller for actuators driven by another variable.
+- `ui/manual_control/instruments/<instrument_name>/+/setpoint`: Manual control setpoints from the UI, only set while paused.
 - `controller/event/end` and `controller/command/stop`: To end/stop the current experiment (move to `awaiting_experiment` status).
-- `instruments/<instrument>/<variable>/measurement`: Only in simulation mode, for each of the `EXTERNAL_ACTUATORS`.
+- `instruments/<instrument>/<variable>/measurement`: Only in simulation mode, for each of the `EXTERNAL_ACTUATORS` and `SIMULATION_INPUTS`.
 
 And publishes to:
 - `instruments/<instrument_name>/<variable>/measurement`: Each measurement, as `{"value": <measurement>}`.
@@ -224,6 +324,7 @@ They are selected with `FIRMWARE=<manufacturer>.<model>` (e.g. `pfeiffer.mpt200`
 Each module must define a class called `Instrument`, which is a subclass of the `BaseInstrument` class.
 It must define the `available_variables` of the instrument, as a dictionary of `{variable: {"sensor": ..., "actuator": ...}}`,
 where the values are whatever the module needs to read or write each variable (e.g. a register address), and `actuator` is `None` if the variable cannot be set.
+If the module needs the id of the device at its address (e.g. its Modbus address), it should read it from `self.config["DEVICE_ID"]`, or use its own default when the value is empty.
 It must also define the following methods:
 - `initialise(self)`: Must perform all required initialisation for the instrument, including establishing a connection to the instrument and setting up any required parameters. This method must also be safe to call whether the instrument is being simulated or not.
 - `simulate(self, variable)`: This method will only be called when the instrument is being simulated, and should return a simulated value for the given `variable`. It can immediately refer to the `self.default_sim(variable)`, but may be use to provide more realistic simulated behaviour of the instrument, which converges towards the variable's setpoint over time.
