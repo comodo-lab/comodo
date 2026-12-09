@@ -44,6 +44,17 @@ def lost_experiment(experiment_id):
     )
 
 
+def instrument_paused(instrument_name, experiment_id):
+    """
+    Publishes an error message when an instrument pauses itself while the experiment is running.
+    """
+    print_and_publish(
+        topic="error/controller",
+        code="instrument_paused",
+        message=f"Instrument {instrument_name} paused while experiment {experiment_id} was running.",
+    )
+
+
 def incompatible_controller_status(obj, msg):
     """
     Publishes an error message when the mqtt request is incompatible with the current controller status.

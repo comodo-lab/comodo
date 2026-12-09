@@ -48,7 +48,7 @@ def on_message(client, msg, obj):
         mqtt.MQTTPublisher.get_instance().publish(
             "error/monitor", json.dumps({"code": "exception", "message": message})
         )
-        # Not raised, as MQTTClient would publish it on error/exception, which restarts the controller.
+        # Not raised, as MQTTClient would publish it again on error/mqtt.
 
 
 async def monitor():

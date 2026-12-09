@@ -51,6 +51,9 @@ def handle_instrument_heartbeat(obj, heartbeat, instrument_name):
     obj.instrument_states[instrument_name]["last_contact"] = t.time()
     if not heartbeat_valid(obj, heartbeat, instrument_name):
         return
+    previous_status = (obj.instrument_states[instrument_name]["state"] or {}).get(
+        "status"
+    )
     obj.instrument_states[instrument_name]["state"] = heartbeat["state"]
     obj.instrument_states[instrument_name]["setpoints"] = heartbeat["setpoints"]
     obj.instrument_states[instrument_name]["config"] = heartbeat["config"]
@@ -59,6 +62,19 @@ def handle_instrument_heartbeat(obj, heartbeat, instrument_name):
         if heartbeat["state"]["status"] in ["initialising", "awaiting_experiment"]:
             return
         check_ready(obj)
+    # Only when the instrument changes to paused
+    if (
+        obj.status == "running"
+        and heartbeat["state"]["status"] == "paused"
+        and previous_status != "paused"
+    ):
+        pub_err.instrument_paused(instrument_name, obj.experiment_id)
+        if not obj.pause_after_failure():
+            print("Stopping experiment...")
+            mqtt.MQTTPublisher.get_instance().publish(
+                "controller/command/stop",
+                json.dumps({"experiment_id": obj.experiment_id}),
+            )
 
 
 def handle_spc_heartbeat(obj, heartbeat, spc_id):

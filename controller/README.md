@@ -136,6 +136,8 @@ Several callback functions are implemented for the controller, and switched as i
 - If an instrument stays in a bad state, or takes too long to reach its setpoint, the controller moves to the "error" state
   (see `global.experiment_monitoring` in `comodo.yaml`). While in the "error" state, it publishes a `controller/command/stop` message with every heartbeat.
   This is not checked while the experiment is paused.
+- If an instrument reports `paused` while the experiment is running,
+  the controller publishes an error (`code` `instrument_paused`) and stops/pauses the whole experiment.
 - If a state callback raises an unexpected exception, the controller moves to the "error" state, and stops the experiment if it had started.
   The exception is published on `error/mqtt`, and the controller carries on (it isn't restarted).
 

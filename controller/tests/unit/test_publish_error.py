@@ -103,6 +103,15 @@ class TestPublishError:
             message="The controller restarted during experiment D26-001, which was aborted.",
         )
 
+    def test_instrument_paused(self, pe_mocks):
+        pub_err.instrument_paused("furnace", "D26-001")
+
+        pe_mocks["print_and_publish"].assert_called_once_with(
+            topic="error/controller",
+            code="instrument_paused",
+            message="Instrument furnace paused while experiment D26-001 was running.",
+        )
+
     def test_incompatible_controller_status(self, pe_mocks):
         exp_err = f"Controller status is {pe_mocks['cstate'].status}. Cannot act on {pe_mocks['msg'].topic}."
 

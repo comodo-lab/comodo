@@ -424,6 +424,87 @@ class TestHandleInstrumentHeartbeat:
         assert state.instruments_ready == False
         assert handle_i_hb_mocks["messages"]() == []
 
+    @pytest.fixture
+    def paused_hb_mocks(self, handle_i_hb_mocks):
+        state = handle_i_hb_mocks["state"]
+        handle_i_hb_mocks["hb_valid"].return_value = True
+        state.status = "running"
+        state.experiment_id = "D123-456"
+        state.instrument_states["furnace"]["state"] = {"status": "running"}
+        heartbeat = {
+            "state": {"status": "paused"},
+            "setpoints": {},
+            "config": {"tolerance": 1, "experiment_id": "D123-456"},
+        }
+        yield {**handle_i_hb_mocks, "heartbeat": heartbeat}
+
+    def test_paused_instrument_pauses_experiment(self, paused_hb_mocks, capsys):
+        state = paused_hb_mocks["state"]
+        state.config.globals["on_experiment_failure"] = "pause"
+
+        handle_instrument_heartbeat(state, paused_hb_mocks["heartbeat"], "furnace")
+
+        captured = capsys.readouterr()
+        assert (
+            "ERROR: Instrument furnace paused while experiment D123-456 was running."
+            in captured.out
+        )
+        assert "Stopping experiment..." not in captured.out
+        assert state.instrument_states["furnace"]["state"] == {"status": "paused"}
+        state.pause_after_failure.assert_called_once()
+        messages = paused_hb_mocks["messages"]()
+        assert [m.topic for m in messages] == [
+            "error/controller",
+            "controller/command/pause",
+        ]
+        assert json.loads(messages[0].payload)["code"] == "instrument_paused"
+        assert json.loads(messages[1].payload) == {
+            "experiment_id": "D123-456",
+            "source": "controller",
+        }
+
+    def test_paused_instrument_stops_experiment_if_failures_stop(
+        self, paused_hb_mocks, capsys
+    ):
+        state = paused_hb_mocks["state"]
+        state.config.globals["on_experiment_failure"] = "stop"
+
+        handle_instrument_heartbeat(state, paused_hb_mocks["heartbeat"], "furnace")
+
+        captured = capsys.readouterr()
+        assert "Stopping experiment..." in captured.out
+        state.pause_after_failure.assert_called_once()
+        messages = paused_hb_mocks["messages"]()
+        assert [m.topic for m in messages] == [
+            "error/controller",
+            "controller/command/stop",
+        ]
+        assert json.loads(messages[0].payload)["code"] == "instrument_paused"
+        assert json.loads(messages[1].payload) == {"experiment_id": "D123-456"}
+
+    def test_still_paused_instrument_ignored(self, paused_hb_mocks):
+        # No race condition when instrument should be resuming
+        state = paused_hb_mocks["state"]
+        state.config.globals["on_experiment_failure"] = "pause"
+        state.instrument_states["furnace"]["state"] = {"status": "paused"}
+
+        handle_instrument_heartbeat(state, paused_hb_mocks["heartbeat"], "furnace")
+
+        state.pause_after_failure.assert_not_called()
+        assert paused_hb_mocks["messages"]() == []
+
+    @pytest.mark.parametrize("status", ["paused", "stopping", "error"])
+    def test_paused_instrument_ignored_if_not_running(self, paused_hb_mocks, status):
+        state = paused_hb_mocks["state"]
+        state.config.globals["on_experiment_failure"] = "pause"
+        state.status = status
+
+        handle_instrument_heartbeat(state, paused_hb_mocks["heartbeat"], "furnace")
+
+        assert state.instrument_states["furnace"]["state"] == {"status": "paused"}
+        state.pause_after_failure.assert_not_called()
+        assert paused_hb_mocks["messages"]() == []
+
 
 class TestHeartbeatValid:
     @pytest.fixture

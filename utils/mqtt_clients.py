@@ -51,7 +51,7 @@ def on_client_message(client, msg, obj):
 def mqtt_publish_exceptions(name, func):
     """
     A decorator to catch unhandled exceptions in the callback functions of the MQTT clients.
-    It publishes the exception message to the "error/exception" topic.
+    It publishes the exception message to the "error/mqtt" topic (with code "unhandled_exception").
     It also prints the exception and traceback to the console.
     """
 
