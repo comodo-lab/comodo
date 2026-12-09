@@ -221,8 +221,11 @@ Human authors reviewed, edited, and validated all AI-assisted outputs and made a
 
 The authors gratefully acknowledge support for this work from multiple sources, including
 the UKRI Natural Environment Research Council, through grant NE/V018272/1,
+UK Research and Innovation (UKRI) under grant number UKRI3713,
 the UK Atomic Energy Authority through the Fusion Industry Programme, UKRI through grants UKRI/MR/C0037 and **XXXXXXXX**,
 and the Research Software Engineering department of the University of Manchester.
 We would also like to thank William Smith, who worked hard to deploy this software in the GDPS laboratory.
+
+The Fusion Industry programme is stimulating the growth of the UK fusion ecosystem and preparing it for the future global fusion power plant market. More information about the Fusion Industry Programme can be found online at https://ccfe.ukaea.uk/programmes/fusion-industry-programme/.
 
 # References
