@@ -199,16 +199,16 @@ To try it yourself, the [repository readme](README.md/#where-to-start) contains 
 
 # Research Impact
 
-The need for **`comodo`** arose from the need to control and automate a yet-to-exist experimental setup (**ref to DANTE**).
+The need for **`comodo`** arose from the need to control and automate a yet-to-exist experimental setup (DANTE, NE/V018272/1).
 Without existing instruments to interact with, the idea was conceived from the start as a very flexible and expansible setup.
 Because of this, its applicability to other experimental setups was very clear.
 The stack was developed and grew in features and complexity to accommodate various experimental needs.
 
-Its first successful deployment was actually for a second experimental setup, mcfe (**ref ro mcfe**).
+Its first successful deployment was actually for a second experimental setup (UKRI/MR/C0037).
 The deployment not only proved that the stack could successfully control and automate the experimental process,
 it also demonstrated its effectiveness in connecting to a wider digital twin setup.
 
-Deployment on the DANTE project is currently under way, and development towards a miniaturised nuclear fusion experiment is underway (**ref to minimak**).
+Deployment on the DANTE project (NE/V018272/1) is currently under way, and development towards a miniaturised nuclear fusion experiment is underway (**XXXXXXXX**).
 
 # AI usage disclosure
 Generative AI assistance was used in different ways by the different developers.
@@ -221,7 +221,7 @@ Human authors reviewed, edited, and validated all AI-assisted outputs and made a
 
 The authors gratefully acknowledge support for this work from multiple sources, including
 the UKRI Natural Environment Research Council, through grant NE/V018272/1,
-the UK Atomic Energy Authority through the Fusion Industry Programme, UKRI through grants UKRI/MR/C0037 and **[ref to other FUNDING SOURCE]**,
+the UK Atomic Energy Authority through the Fusion Industry Programme, UKRI through grants UKRI/MR/C0037 and **XXXXXXXX**,
 and the Research Software Engineering department of the University of Manchester.
 We would also like to thank William Smith, who worked hard to deploy this software in the GDPS laboratory.
 
