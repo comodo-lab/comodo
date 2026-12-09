@@ -27,17 +27,17 @@ bibliography: paper.bib
 
 # Summary
 
-`comodo` is a software stack that allows you to control, monitor, design and oversee laboratory experiments.
+**`comodo`** is a software stack that allows you to control, monitor, design and oversee laboratory experiments.
 Through a friendly web interface, users create a timeline for their expeirment and trigger its execution.
 The stack handles the delivery of the experiment; controlling, monitoring and reporting throughout. 
 
-`comodo` employs a distributed architecture:
+**`comodo`** employs a distributed architecture:
 * Users interact with the experiment via a web interface
 * A central controller module performs orchestration and executes the experiment
 * Firmware modules running at the edge control individual instruments
 
-The components of `comodo` communicate with each other via MQTT messages, enabling distributed command and control, service monitoring and data exchange.
-All messages passing through the `comodo` network are recorded and timestamped, creating a detailed audit trail of experiments and allowing detailed reconstruction after the fact.
+The components of **`comodo`** communicate with each other via MQTT messages, enabling distributed command and control, service monitoring and data exchange.
+All messages passing through the **`comodo`** network are recorded and timestamped, creating a detailed audit trail of experiments and allowing detailed reconstruction after the fact.
 
 The software stack is run and deployed using Docker Compose.
 This allows to maintain strict modularity and reliability, while ensuring it is accessible to the widest possible range of users.
@@ -59,7 +59,7 @@ This tends to be time consuming, results in duplicate work, and is rarely thorou
 
 What's more important, it removes scientists from their primary purpose.
 
-`comodo` proposes a generalised framework for automating the running of laboratory experiments, using modern technologies and architectures.
+**`comodo`** proposes a generalised framework for automating the running of laboratory experiments, using modern technologies and architectures.
 It is designed to be easy to set up, easy to apply and easy to use.
 It removes the need for a user to write experiment command logic and handles instrument control and monitoring without user input.
 This reduces the complexity and time needed to digitally enable any laboratory, giving time back to researchers to focus on the experiments themselves and interpreting their results.
@@ -75,7 +75,7 @@ or orchestrating sequences of operations and automate data acquisition and proce
 These approaches address important individual aspects, but do not necessarily provide a complete infrastructure for controlling and automating scientific experiments.
 Such infrastructure must bring together hardware integration, experiment configuration, execution and coordination, data acquisition, user interaction and operational monitoring.
 
-A number of frameworks providing this more comprehensive functionality predate `comodo`.
+A number of frameworks providing this more comprehensive functionality predate **`comodo`**.
 Each adopts a different architectural approach and makes different trade-offs between flexibility, complexity and ease of use.
 For example, EPICS [@epics] provides very flexible and comprehensive infrastructure,
 but with high configuration overhead for smaller labs.
@@ -91,7 +91,7 @@ These choices involve trade-offs between configurability, programming effort, de
 
 We believe there is room for an alternative approach that places a different emphasis on these trade-offs.
 
-With `comodo`, we take an opinionated stance in regards to experiment control.
+With **`comodo`**, we take an opinionated stance in regards to experiment control.
 Rather than providing a general-purpose programming environment for defining experimental procedures, we reduce experiment descriptions to timelines of setpoints.
 This limits the range of experiments that can be described, but significantly simplifies configuration and execution for a broad class of experiments.
 
@@ -106,10 +106,10 @@ Together, these choices aim to provide an accessible and lightweight infrastruct
 
 # Software design
 
-The word `comodo` literally translates from spanish to "comfortable".
+The word **`comodo`** literally translates from spanish to "comfortable".
 Trying to be true to the word, the stack is designed to be simple, modular, extensible, transparent, robust and easy to deploy.
 
-An experiment automated with `comodo` will usually consist of the following components:
+An experiment automated with **`comodo`** will usually consist of the following components:
 - A central configuration file, which defines the experiment.
 - A series of instruments that interface with the physical world, collecting data and/or executing the actual experiment.
 - A controller, which is responsible for orchestrating experiments.
@@ -136,19 +136,19 @@ The core instrument functionality is maintained in a single, well-tested codebas
 
 ## Decentralisation and modularity
 
-`comodo` is designed as a decentralised stack of smaller software components, in the form of docker containers, which each perform a specific task.
+**`comodo`** is designed as a decentralised stack of smaller software components, in the form of docker containers, which each perform a specific task.
 This includes the experiment controller, instrument drivers, communication broker, data storage and user interface.
 Because of this, the code is inherently modular, portable, scalable, and easy to deploy.
 It also makes the system able to conform to any network or deployment topology that may be required by the specifics of a deployment scenario.
 Moreover, each component is robust to failures of other components.
 Finally, it allows for the use of off-the-shelf components, and makes switching of each module easy.
 
-Each software module in `comodo` is conceived as a state machine, keeping it's own internal account of it's state and what actions it can and cannot undertake.
+Each software module in **`comodo`** is conceived as a state machine, keeping it's own internal account of it's state and what actions it can and cannot undertake.
 Each module's state is streamed out and other components may react to it.
 
 ## Transparency and openness
 
-Communication between the elements that make up the `comodo` stack is via MQTT messages; small text messages relayed by a central broker.
+Communication between the elements that make up the **`comodo`** stack is via MQTT messages; small text messages relayed by a central broker.
 The messages may contain commands, status reports, telemetry data or error messages.
 This enables centralised monitoring and logging, so all messages can be checked for correctness and stored for later recall.
 This again introduces robustness to the experiment control, and facilitates debugging and analysis.
@@ -161,7 +161,7 @@ This makes the setup inherently available to more complete Digital Twinning impl
 
 ## Simplicity: Experiment definition and control
 
-We achieve part of `comodo`'s simplicity by choosing to *only* cover experiments in which controlled parameters can be described as a collection of setpoints over time.
+We achieve part of **`comodo`**'s simplicity by choosing to *only* cover experiments in which controlled parameters can be described as a collection of setpoints over time.
 Although we say *only*, this is almost as wide a definition of an experiment as one could imagine.
 If an experiment can be described as a list of time steps, with the desired value of each input variable given at each step, then it is covered.
 
@@ -174,18 +174,18 @@ This allows early problem detection during experiment execution, and enables pro
 
 ### Indirect control
 
-It is important to note that `comodo` is also equipped to help in controlling variables *indirectly*.
+It is important to note that **`comodo`** is also equipped to help in controlling variables *indirectly*.
 
 It is fairly common to find that the variable that needs to be controlled is not directly acted on, but can be influenced through other means.
 For example, the pressure in a tank can be controlled by opening or closing a valve.
 
-These abstractions are handled in `comodo` by Proportional-Integral-Derivative (PID) control loops.
+These abstractions are handled in **`comodo`** by Proportional-Integral-Derivative (PID) control loops.
 For the end user, it means that the experiment definition table presents "pressure" as a *controllable* variable.
 The stack handles the complexity of the control, and adjusts the valve position to achieve the desired pressure.
 
 ### Walkthrough
 
-This section provides a walkthrough of the `comodo` user interface, which is what its day to day use looks like.
+This section provides a walkthrough of the **`comodo`** user interface, which is what its day to day use looks like.
 
 ![Configure the experiment timeline.](images/00_timeline.png){height="240pt"}
 
@@ -199,7 +199,7 @@ To try it yourself, the [repository readme](README.md/#where-to-start) contains 
 
 # Research Impact
 
-The need for `comodo` arose from the need to control and automate a yet-to-exist experimental setup (**ref to DANTE**).
+The need for **`comodo`** arose from the need to control and automate a yet-to-exist experimental setup (**ref to DANTE**).
 Without existing instruments to interact with, the idea was conceived from the start as a very flexible and expansible setup.
 Because of this, its applicability to other experimental setups was very clear.
 The stack was developed and grew in features and complexity to accommodate various experimental needs.
