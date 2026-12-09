@@ -166,6 +166,7 @@ def main():
                 "controller/command/stop",
                 json.dumps({"experiment_id": state.experiment_id}),
             )
+        state.stop_timed_out_failure_pause()
         t.sleep(config.globals["heartbeat_interval"])
 
     print(f"Exiting...")

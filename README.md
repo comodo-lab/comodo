@@ -186,8 +186,7 @@ All of the settings below are required, and must be positive numbers, unless sta
   - `missed_setpoint_tolerance`: Number of experiment time steps (of the experiment's resolution) an instrument may take to reach its setpoint before the experiment errors.
   - `on_experiment_failure` (optional): What to do when an experiment fails, `stop` (default) or `pause`.
     With `stop`, the controller stops the experiment, and instruments safe stop if they lose the controller.
-    With `pause`, the experiment is paused instead, to give someone the chance to fix it and resume it, for up to `pause_timeout`.
-    (The pause on failure itself is still being implemented: for now, failures always stop.)
+    With `pause`, the controller pauses the experiment instead, to give someone the chance to fix it and resume it, for up to `pause_timeout`.
   - `pause_timeout` (required with `pause`): Time in seconds a failure pause may last before the experiment is stopped.
     A pause from the UI never times out.
 - `watchdog`: The watchdog checks that the controller is alive, by listening to its heartbeats.

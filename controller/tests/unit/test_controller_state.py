@@ -1,3 +1,4 @@
+import json
 import pytest
 from unittest.mock import mock_open, patch, PropertyMock
 
@@ -25,6 +26,7 @@ class TestCState:
         assert state._config == None
         assert state._no_contact_tolerance == None
         assert state._adjusting_tolerance == None
+        assert state.failure_paused_at == None
 
     def test_cannot_add_new_attribute(self):
         state = cstate()
@@ -794,3 +796,145 @@ class TestCState:
             "inst_1": {"state": "ok"},
             "inst_2": {"state": "ok"},
         }
+
+
+class TestFailures:
+
+    @pytest.fixture
+    def failure_state(self, mock_comodo_config, mqtt_mocks, message_bus):
+        state = cstate()
+        state._config = mock_comodo_config
+        state.experiment_id = "D123-456"
+
+        def published(topic):
+            return [
+                json.loads(m.payload)
+                for m in message_bus.get_messages(topic=topic, decoded=True)
+            ]
+
+        return state, published
+
+    @pytest.mark.parametrize("on_failure, pauses", [("pause", True), ("stop", False)])
+    def test_pauses_on_failure(self, failure_state, on_failure, pauses):
+        state, _ = failure_state
+        state.config.globals["on_experiment_failure"] = on_failure
+        assert state.pauses_on_failure is pauses
+
+    def test_pauses_on_failure_without_config(self):
+        assert cstate().pauses_on_failure is False
+
+    def test_pauses_a_running_experiment(self, failure_state, capsys):
+        state, published = failure_state
+        state.config.globals["on_experiment_failure"] = "pause"
+        state.status = "running"
+
+        assert state.pause_after_failure() is True
+
+        # Paused once the pause is handled (see c_running)
+        assert state.status == "running"
+        assert published("controller/command/pause") == [
+            {"experiment_id": "D123-456", "source": "controller"}
+        ]
+        assert (
+            capsys.readouterr().out
+            == "Pausing experiment D123-456 after a failure...\n"
+        )
+
+    def test_keeps_a_paused_experiment_paused(self, failure_state):
+        state, published = failure_state
+        state.config.globals["on_experiment_failure"] = "pause"
+        state.status = "paused"
+
+        assert state.pause_after_failure() is True
+        assert published("controller/command/pause") == []
+
+    @pytest.mark.parametrize(
+        "on_failure, status",
+        [
+            ("stop", "running"),
+            ("stop", "paused"),
+            # Not started yet, so there is nothing to pause
+            ("pause", "starting"),
+            ("pause", "awaiting_instruments"),
+            ("pause", "ready"),
+        ],
+    )
+    def test_left_to_stop(self, failure_state, on_failure, status):
+        state, published = failure_state
+        state.config.globals["on_experiment_failure"] = on_failure
+        state.status = status
+
+        assert state.pause_after_failure() is False
+        assert published("controller/command/pause") == []
+
+    def test_bad_instrument_pauses_instead_of_error(self, failure_state):
+        state, published = failure_state
+        state.config.globals["on_experiment_failure"] = "pause"
+        state.status = "running"
+        state._adjusting_tolerance = 0
+        state.config.instruments = {"inst_1": {"variables": {"var_1": {}}}}
+        state._instrument_states = {"inst_1": {}}
+        var_eval = {"status": {"inst_1/var_1": "adjusting"}}
+
+        with patch("src.controller_state.pub_err.print_and_publish") as mock_pub_err:
+            state.update_bad_instrument_counts(var_eval)
+
+        # The error is still published, but not stopped
+        mock_pub_err.assert_called_once_with(
+            topic="error/controller",
+            code="experiment",
+            message="Instrument inst_1 not keeping up with setpoints.",
+        )
+        assert state.status == "running"
+        assert len(published("controller/command/pause")) == 1
+
+    @pytest.mark.parametrize(
+        "status, paused_at, now",
+        [
+            # Not paused
+            ("running", None, 2000.0),
+            # Paused from the UI
+            ("paused", None, 2000.0),
+            # Within the timeout
+            ("paused", 1000.0, 1600.0),
+        ],
+    )
+    def test_failure_pause_not_timed_out(self, failure_state, status, paused_at, now):
+        state, published = failure_state
+        state.config.globals["on_experiment_failure"] = "pause"
+        state.config.globals["pause_timeout"] = 600
+        state.status = status
+        state.failure_paused_at = paused_at
+
+        with patch("src.controller_state.t.time", return_value=now):
+            state.stop_timed_out_failure_pause()
+
+        assert state.failure_paused_at == paused_at
+        assert published("controller/command/stop") == []
+        assert published("error/controller") == []
+
+    def test_failure_pause_timed_out(self, failure_state, capsys):
+        state, published = failure_state
+        state.config.globals["on_experiment_failure"] = "pause"
+        state.config.globals["pause_timeout"] = 600
+        state.status = "paused"
+        state.failure_paused_at = 1000.0
+
+        with patch("src.controller_state.t.time", return_value=1600.5):
+            state.stop_timed_out_failure_pause()
+            # Only stopped once
+            state.stop_timed_out_failure_pause()
+
+        message = "Experiment D123-456 paused after a failure for more than 600s. Stopping it."
+        assert published("error/controller") == [
+            {"code": "pause_timeout", "message": message}
+        ]
+        assert published("controller/command/stop") == [{"experiment_id": "D123-456"}]
+        assert state.failure_paused_at is None
+        assert f"ERROR: {message}" in capsys.readouterr().out
+
+    def test_reset_clears_failure_pause(self, failure_state):
+        state, _ = failure_state
+        state.failure_paused_at = 1000.0
+        state.reset()
+        assert state.failure_paused_at is None

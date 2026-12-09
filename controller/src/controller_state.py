@@ -1,9 +1,11 @@
 import copy
+import json
 from typing import Any
 from datetime import datetime
 import time as t
 
 from utils.comodo_config import ComodoConfig
+from utils import mqtt_clients as mqtt
 
 import src.publish_error as pub_err
 
@@ -41,6 +43,7 @@ class cstate:
         "_instruments_ready",
         "_no_contact_tolerance",
         "_adjusting_tolerance",
+        "failure_paused_at",
     ]
 
     def __init__(self) -> None:
@@ -58,6 +61,7 @@ class cstate:
         self.instrument_states: dict[str, Any] = {}
         self.spc_states: dict[str, Any] = {}
         self.expected_heartbeats: dict[str, Any] = {}
+        self.failure_paused_at: float | None = None
         self.instruments_ready: bool = False
         self.config: ComodoConfig = None
         self._no_contact_tolerance: float = None
@@ -120,6 +124,56 @@ class cstate:
         self.reset_expected_heartbeats()
         self.instruments_ready = False
         self._adjusting_tolerance = None
+        self.failure_paused_at = None
+
+    @property
+    def pauses_on_failure(self) -> bool:
+        """
+        Whether failures pause the experiment (on_experiment_failure: pause in comodo.yaml), rather than stop it.
+        """
+        return (
+            self.config is not None
+            and self.config.globals.get("on_experiment_failure") == "pause"
+        )
+
+    def pause_after_failure(self) -> bool:
+        """
+        After a failure (published as an error by the caller), pauses the experiment if failures pause it,
+        and it is running, and returns True. If it is already paused, it stays paused, and also returns True.
+        Otherwise returns False, and the caller stops the experiment.
+        """
+        if not self.pauses_on_failure or self.status not in ["running", "paused"]:
+            return False
+        if self.status == "running":
+            print(f"Pausing experiment {self.experiment_id} after a failure...")
+            mqtt.MQTTPublisher.get_instance().publish(
+                "controller/command/pause",
+                json.dumps(
+                    {"experiment_id": self.experiment_id, "source": "controller"}
+                ),
+            )
+        return True
+
+    def stop_timed_out_failure_pause(self) -> None:
+        """
+        Stops the experiment if it has been paused after a failure for longer than pause_timeout
+        (a pause from the UI never times out). Checked on every heartbeat.
+        """
+        if self.status != "paused" or self.failure_paused_at is None:
+            return
+        timeout = self.config.globals["pause_timeout"]
+        if t.time() - self.failure_paused_at <= timeout:
+            return
+        # Only stopped once
+        self.failure_paused_at = None
+        pub_err.print_and_publish(
+            topic="error/controller",
+            code="pause_timeout",
+            message=f"Experiment {self.experiment_id} paused after a failure for more than {timeout}s. Stopping it.",
+        )
+        mqtt.MQTTPublisher.get_instance().publish(
+            "controller/command/stop", json.dumps({"experiment_id": self.experiment_id})
+        )
 
     @property
     def experiment_start_time(self) -> datetime:
@@ -541,7 +595,8 @@ class cstate:
                         code="experiment",
                         message=f"Instrument {inst} in bad state for too long.",
                     )
-                    self.status = "error"
+                    if not self.pause_after_failure():
+                        self.status = "error"
                 if (
                     self.instrument_states[inst]["bad_count"]["adjusting"]
                     > self._adjusting_tolerance
@@ -551,4 +606,5 @@ class cstate:
                         code="experiment",
                         message=f"Instrument {inst} not keeping up with setpoints.",
                     )
-                    self.status = "error"
+                    if not self.pause_after_failure():
+                        self.status = "error"

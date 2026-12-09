@@ -224,19 +224,19 @@ def test_control_loop(
     assert json.loads(messages[n_heartbeats + 1].payload) == {
         "experiment_id": "D123-456"
     }
-    # Setpoint messages (for each instrument) then timer
-    setpoint_start = n_heartbeats + 2
+    # Timer, then setpoint messages (for each instrument)
+    timer = messages[n_heartbeats + 2]
+    assert timer.topic == "controller/timer/command/start"
+    assert json.loads(timer.payload)["source"] == "setpoint"
+    assert json.loads(timer.payload)["experiment_id"] == "D123-456"
     setpoint_sensors = []
-    for i, msg in enumerate(messages[setpoint_start:-1]):
+    for i, msg in enumerate(messages[n_heartbeats + 3 :]):
         topic_parts = msg.topic.split("/")
         assert len(topic_parts) == 4
         assert topic_parts[0] == "instruments"
         setpoint_sensors.append(f"{topic_parts[1]}/{topic_parts[2]}")
         assert topic_parts[3] == "setpoint"
     assert sorted(setpoint_sensors) == driving_sensors
-    assert messages[-1].topic == "controller/timer/command/start"
-    assert json.loads(messages[-1].payload)["source"] == "setpoint"
-    assert json.loads(messages[-1].payload)["experiment_id"] == "D123-456"
     checked_messages += expected_messages
 
     # Simulate setpoint timer ticks
@@ -251,16 +251,16 @@ def test_control_loop(
     expected_messages = 1 + len(driving_sensors) + 1
     assert len(messages) == expected_messages
     assert messages[0].topic == "controller/command/run"
+    assert messages[1].topic == "controller/timer/command/start"
+    assert json.loads(messages[1].payload)["source"] == "setpoint"
+    assert json.loads(messages[1].payload)["experiment_id"] == "D123-456"
     setpoint_sensors = []
-    for i, msg in enumerate(messages[1:-1]):
+    for i, msg in enumerate(messages[2:]):
         topic_parts = msg.topic.split("/")
         assert len(topic_parts) == 4
         setpoint_sensors.append(f"{topic_parts[1]}/{topic_parts[2]}")
         assert topic_parts[3] == "setpoint"
     assert sorted(setpoint_sensors) == driving_sensors
-    assert messages[-1].topic == "controller/timer/command/start"
-    assert json.loads(messages[-1].payload)["source"] == "setpoint"
-    assert json.loads(messages[-1].payload)["experiment_id"] == "D123-456"
     checked_messages += expected_messages
     assert len(state.setpoints) == n_setpoints - 1
     assert len(state.past_setpoints) == past_setpoints + 1

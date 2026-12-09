@@ -91,16 +91,19 @@ def check_ready(obj):
 def heartbeat_valid(obj, heartbeat, instrument_name):
     expected = obj.get_expected_heartbeat(instrument_name)
     if heartbeat["config"] != expected:
-        # Tolerate experiment config miss-match if in a settling status
-        if obj.status in ["awaiting_instruments", "stopping", "error"]:
+        # Tolerate experiment config miss-match if in a settling status,
+        # or while paused. It is checked again once resumed
+        if obj.status in ["awaiting_instruments", "stopping", "error", "paused"]:
             return False
         pub_err.invalid_instrument_config(
             instrument_name, expected, heartbeat["config"]
         )
-        print("Stopping experiment...")
-        mqtt.MQTTPublisher.get_instance().publish(
-            "controller/command/stop", json.dumps({"experiment_id": obj.experiment_id})
-        )
+        if not obj.pause_after_failure():
+            print("Stopping experiment...")
+            mqtt.MQTTPublisher.get_instance().publish(
+                "controller/command/stop",
+                json.dumps({"experiment_id": obj.experiment_id}),
+            )
         return False
     return True
 
@@ -117,13 +120,16 @@ def spc_heartbeat_valid(obj, heartbeat, spc_id):
         expected["disable_on_pause"] = expected_config["disable_on_pause"]
         received["disable_on_pause"] = heartbeat["config"].get("disable_on_pause")
     if received != expected:
-        # Tolerate experiment config miss-match if in a settling status
-        if obj.status in ["awaiting_instruments", "stopping", "error"]:
+        # Tolerate experiment config miss-match if in a settling status,
+        # or while paused. It is checked again once resumed
+        if obj.status in ["awaiting_instruments", "stopping", "error", "paused"]:
             return False
         pub_err.invalid_spc_config(spc_id, expected, received)
-        print("Stopping experiment...")
-        mqtt.MQTTPublisher.get_instance().publish(
-            "controller/command/stop", json.dumps({"experiment_id": obj.experiment_id})
-        )
+        if not obj.pause_after_failure():
+            print("Stopping experiment...")
+            mqtt.MQTTPublisher.get_instance().publish(
+                "controller/command/stop",
+                json.dumps({"experiment_id": obj.experiment_id}),
+            )
         return False
     return True

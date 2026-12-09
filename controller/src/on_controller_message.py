@@ -1,5 +1,6 @@
 import functools
 import json
+import time as t
 from datetime import datetime
 
 from utils import mqtt_clients as mqtt
@@ -23,6 +24,8 @@ def recover_on_exception(state_callback):
     controller to the error state, stops the instruments if the experiment had started,
     resets it, and returns to idle, then re-raises so the generic MQTT wrapper still
     logs and publishes the error.
+    If failures pause the experiment (on_experiment_failure: pause), a running or paused experiment
+    is paused instead (the next setpoint's timer is started first in c_running, so the timeline carries on once resumed).
     """
 
     @functools.wraps(state_callback)
@@ -38,6 +41,8 @@ def recover_on_exception(state_callback):
             print(
                 f"Recovering controller from exception in state '{crashed_status}' during experiment '{experiment_id}'..."
             )
+            if experiment_id and obj.pause_after_failure():
+                raise
             # Publish stop signal if experiment had started and did not already try to stop normally.
             obj.status = "error"
             if (
@@ -244,9 +249,16 @@ def c_running(client, msg, obj):
             c_stopping(client, msg, obj)
         elif msg.topic == "controller/command/pause":
             if experiment_id_matches(msg, obj):
+                source = json.loads(msg.payload).get("source")
+                # Only times out pause if experiment paused by the controller (after a failure), not from the UI
+                obj.failure_paused_at = t.time() if source == "controller" else None
                 obj.status = "paused"
                 client.callback = c_paused
-                print(f"Experiment {obj.experiment_id} paused.")
+                print(f"Experiment {obj.experiment_id} paused by the {source}.")
+                if obj.failure_paused_at is not None:
+                    print(
+                        f"It will be stopped unless resumed within {obj.config.globals['pause_timeout']}s."
+                    )
         elif msg.topic.startswith("controller/command/"):
             pub_err.incompatible_controller_status(obj, msg)
         return
@@ -268,14 +280,6 @@ def c_running(client, msg, obj):
     next_setpoint = obj.setpoints.pop(0)
     obj.current_setpoint = next_setpoint
     print(f"Next setpoint: {next_setpoint}")
-    for column_name, value in next_setpoint.items():
-        if column_name == "duration":
-            continue
-        instrument, variable = column_name.split("/", 1)
-        mqtt.MQTTPublisher.get_instance().publish(
-            f"instruments/{instrument}/{variable}/setpoint",
-            json.dumps({"value": value}),
-        )
     mqtt.MQTTPublisher.get_instance().publish(
         "controller/timer/command/start",
         json.dumps(
@@ -286,6 +290,14 @@ def c_running(client, msg, obj):
             }
         ),
     )
+    for column_name, value in next_setpoint.items():
+        if column_name == "duration":
+            continue
+        instrument, variable = column_name.split("/", 1)
+        mqtt.MQTTPublisher.get_instance().publish(
+            f"instruments/{instrument}/{variable}/setpoint",
+            json.dumps({"value": value}),
+        )
 
 
 @recover_on_exception
@@ -298,12 +310,16 @@ def c_paused(client, msg, obj):
 
     It expects a "controller/command/resume" message, which resumes the experiment where it was paused,
     with the instruments' bad counts cleared, or a "controller/command/stop" message, which stops it.
+    A pause started by the controller (after a failure) times out (see cstate.stop_timed_out_failure_pause).
     """
     if msg.topic == "controller/command/stop":
         c_stopping(client, msg, obj)
+    elif msg.topic == "controller/command/pause":
+        print(f"Experiment {obj.experiment_id} already paused.")
     elif msg.topic == "controller/command/resume":
         if experiment_id_matches(msg, obj):
             obj.reset_bad_instrument_counts()
+            obj.failure_paused_at = None
             obj.status = "running"
             client.callback = c_running
             print(f"Experiment {obj.experiment_id} resumed.")

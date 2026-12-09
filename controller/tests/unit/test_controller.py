@@ -338,6 +338,7 @@ class TestMain:
         assert messages[3].topic == "controller/heartbeat"
         assert messages[4].topic == "controller/command/stop"
         assert messages[5].topic == "controller/heartbeat"
+        assert state.stop_timed_out_failure_pause.call_count == 3
         captured = capsys.readouterr()
         assert "Creating clients..." in captured.out
         assert "Controller started successfully." in captured.out
