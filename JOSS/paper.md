@@ -32,9 +32,9 @@ Through a friendly web interface, users create a timeline for their expeirment a
 The stack handles the delivery of the experiment; controlling, monitoring and reporting throughout. 
 
 **`comodo`** employs a distributed architecture:
-* Users interact with the experiment via a web interface
-* A central controller module performs orchestration and executes the experiment
-* Firmware modules running at the edge control individual instruments
+Users interact with the experiment via a web interface;
+A central controller module performs orchestration and executes the experiment;
+Firmware modules running at the edge control individual instruments.
 
 The components of **`comodo`** communicate with each other via MQTT messages, enabling distributed command and control, service monitoring and data exchange.
 All messages passing through the **`comodo`** network are recorded and timestamped, creating a detailed audit trail of experiments and allowing detailed reconstruction after the fact.
