@@ -263,6 +263,55 @@ class TestOnTimerMessage:
             "pub_err"
         ].controller_state_incompatible_with_timer.assert_not_called()
 
+    def test_timer_setpoint_holds_while_paused(self, ouim_mocks):
+        state = ouim_mocks["state"]
+        state.status = "running"
+        # A fake clock, advanced 1s by each sleep, paused from 2s to 10s
+        clock = {"now": 0}
+
+        def sleep(_seconds):
+            clock["now"] += 1
+            state.status = "paused" if 2 <= clock["now"] < 10 else "running"
+
+        msg = MockMessage(
+            topic="controller/timer/command/start",
+            payload=json.dumps(
+                {"source": "setpoint", "experiment_id": "D123-456", "duration": 4.5}
+            ),
+        )
+        with patch("src.on_timer_message.t") as mock_t:
+            mock_t.time.side_effect = lambda: clock["now"]
+            mock_t.sleep.side_effect = sleep
+            on_timer_message(ouim_mocks["timer_client"], msg, state)
+
+        # 4.5s running, plus the 8s paused
+        assert clock["now"] == 13
+        messages = ouim_mocks["messages"]()
+        assert len(messages) == 1
+        assert messages[0].topic == "controller/command/run"
+
+    def test_timer_setpoint_stopped_while_paused(self, ouim_mocks):
+        state = ouim_mocks["state"]
+        state.status = "paused"
+
+        def sleep(_seconds):
+            state.status = "stopping"
+
+        msg = MockMessage(
+            topic="controller/timer/command/start",
+            payload=json.dumps(
+                {"source": "setpoint", "experiment_id": "D123-456", "duration": 0}
+            ),
+        )
+        with patch("src.on_timer_message.t") as mock_t:
+            mock_t.time.return_value = 0
+            mock_t.sleep.side_effect = sleep
+            on_timer_message(ouim_mocks["timer_client"], msg, state)
+
+        messages = ouim_mocks["messages"]()
+        assert len(messages) == 1
+        assert messages[0].topic == "controller/timer/event/done"
+
     def test_timer_done_topic(self, ouim_mocks):
         assert ouim_mocks["state"].experiment_id == "D123-456"
         ouim_mocks["state"].status = "running"

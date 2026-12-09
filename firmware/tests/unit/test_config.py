@@ -106,6 +106,15 @@ class TestConfig:
         with pytest.raises(ValueError):
             config.load_config()
 
+    @pytest.mark.parametrize("value, expected", [("", None), ("90", 90.0)])
+    def test_load_config_parses_optional_pause_timeout(
+        self, config_mocks, value, expected
+    ):
+        # Rendered empty from comodo.yaml when it isn't set
+        config_mocks["env"]["PAUSE_TIMEOUT"] = value
+
+        assert config.load_config()["PAUSE_TIMEOUT"] == expected
+
     def test_load_config_raises_for_invalid_numeric_value(self, config_mocks):
         config_mocks["env"]["HEARTBEAT_INTERVAL"] = "not-a-number"
 

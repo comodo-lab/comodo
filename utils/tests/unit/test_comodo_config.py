@@ -48,6 +48,8 @@ class TestInit:
             "max_missed_heartbeats": None,
             "bad_state_tolerance": None,
             "missed_setpoint_tolerance": None,
+            "on_experiment_failure": None,
+            "pause_timeout": None,
         }
         assert config.instruments == {}
         assert config.sensors == {}
@@ -66,6 +68,8 @@ class TestInit:
             "max_missed_heartbeats": None,
             "bad_state_tolerance": None,
             "missed_setpoint_tolerance": None,
+            "on_experiment_failure": None,
+            "pause_timeout": None,
         }
         assert config.instruments == {}
         assert config.sensors == {}
@@ -192,7 +196,50 @@ class TestPopulateGlobals:
             "max_missed_heartbeats": 3,
             "bad_state_tolerance": 7,
             "missed_setpoint_tolerance": 7,
+            "on_experiment_failure": "stop",
+            "pause_timeout": None,
         }
+
+    def test_pause_on_failure(self, mocks_for_globals):
+        config = mocks_for_globals["config_with_raw"]
+        exp_mon = config.raw["global"]["experiment_monitoring"]
+        exp_mon["on_experiment_failure"] = "pause"
+        exp_mon["pause_timeout"] = 600
+
+        config.populate_globals()
+
+        assert config.globals["on_experiment_failure"] == "pause"
+        assert config.globals["pause_timeout"] == 600
+
+    @pytest.mark.parametrize(
+        "monitoring, error",
+        [
+            (
+                {"on_experiment_failure": "explode"},
+                "Global parameter 'on_experiment_failure' must be one of ('stop', 'pause'). Found: explode",
+            ),
+            (
+                {"on_experiment_failure": "pause"},
+                "Global parameter 'pause_timeout' is required when 'on_experiment_failure' is 'pause'.",
+            ),
+            (
+                {"on_experiment_failure": "pause", "pause_timeout": 0},
+                "Global parameter 'pause_timeout' must be a positive number. Found: 0",
+            ),
+            (
+                {"pause_timeout": "soon"},
+                "Global parameter 'pause_timeout' must be a positive number. Found: soon",
+            ),
+        ],
+    )
+    def test_invalid_experiment_failure(self, mocks_for_globals, monitoring, error):
+        config = mocks_for_globals["config_with_raw"]
+        config.raw["global"]["experiment_monitoring"].update(monitoring)
+
+        with pytest.raises(ValueError) as e:
+            config.populate_globals()
+
+        assert error in str(e.value)
 
 
 class TestPopulateInstruments:
@@ -850,6 +897,8 @@ class TestGetExpectedHeartbeat:
             "simulation_inputs": {},
             "heartbeat_interval": 1,
             "max_missed_heartbeats": 3,
+            "on_experiment_failure": "stop",
+            "pause_timeout": None,
             "experiment": {},
         }
 
@@ -873,6 +922,8 @@ class TestGetExpectedHeartbeat:
             "simulation_inputs": {},
             "heartbeat_interval": 1.0,
             "max_missed_heartbeats": 3,
+            "on_experiment_failure": "stop",
+            "pause_timeout": None,
             "experiment": {},
         }
 

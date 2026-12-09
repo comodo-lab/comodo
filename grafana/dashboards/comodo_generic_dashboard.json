@@ -190,7 +190,7 @@
             "type": "influxdb",
             "uid": "bere8a3gzy800d"
           },
-          "query": "import \"strings\"\n\nfrom(bucket: \"comodo\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"mqtt_consumer\" and r._field == \"value\")\n  |> filter(fn: (r) => r.topic =~ /^instruments\\/[^\\/]+\\/[^\\/]+\\/setpoint$/)\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: false)\n  |> map(fn: (r) => {\n      parts = strings.split(v: r.topic, t: \"/\")\n      return {_time: r._time, _value: r._value, _field: parts[1] + \"/\" + parts[2]}\n    })\n  |> group(columns: [\"_field\"])"
+          "query": "import \"strings\"\n\n// Manual control setpoints (ui/manual_control/instruments/...) are included in the same line\nfrom(bucket: \"comodo\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"mqtt_consumer\" and r._field == \"value\")\n  |> filter(fn: (r) => r.topic =~ /^(ui\\/manual_control\\/)?instruments\\/[^\\/]+\\/[^\\/]+\\/setpoint$/)\n  |> aggregateWindow(every: v.windowPeriod, fn: last, createEmpty: false)\n  |> map(fn: (r) => {\n      parts = strings.split(v: strings.trimPrefix(v: r.topic, prefix: \"ui/manual_control/\"), t: \"/\")\n      return {_time: r._time, _value: r._value, _field: parts[1] + \"/\" + parts[2]}\n    })\n  |> group(columns: [\"_field\"])\n  |> sort(columns: [\"_time\"])"
         },
         {
           "refId": "B",

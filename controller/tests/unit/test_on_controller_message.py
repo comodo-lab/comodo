@@ -17,6 +17,7 @@ from src.on_controller_message import (
     c_starting,
     c_ready,
     c_running,
+    c_paused,
     c_stopping,
     assign_serial_id,
 )
@@ -96,6 +97,7 @@ class TestRecoverOnException:
         with pytest.raises(RuntimeError, match="boom"):
             self.crashing_callback(m["client"], m["msg"], m["state"])
 
+        m["state"].pause_after_failure.assert_called_once_with()
         # Stop is left to the normal stop path, so no reset here
         assert m["state"]._status_history == ["error"]
         m["state"].reset.assert_not_called()
@@ -104,6 +106,53 @@ class TestRecoverOnException:
         messages = m["messages"]("controller/command/stop")
         assert len(messages) == 1
         assert json.loads(messages[0].payload) == {"experiment_id": "D123-456"}
+
+    def test_pauses_a_running_experiment_if_failures_pause(self, recover_mocks):
+        m = recover_mocks
+        m["state"].config.globals["on_experiment_failure"] = "pause"
+        self.set_state(m["state"], "running", "D123-456")
+
+        with pytest.raises(RuntimeError, match="boom"):
+            self.crashing_callback(m["client"], m["msg"], m["state"])
+
+        m["state"].pause_after_failure.assert_called_once_with()
+        assert m["state"]._status_history == []
+        m["state"].reset.assert_not_called()
+        assert m["client"].callback == "current_callback"
+        assert m["messages"]("controller/command/stop") == []
+        messages = m["messages"]("controller/command/pause")
+        assert len(messages) == 1
+        assert json.loads(messages[0].payload) == {
+            "experiment_id": "D123-456",
+            "source": "controller",
+        }
+
+    def test_stays_paused_if_failures_pause(self, recover_mocks):
+        m = recover_mocks
+        m["state"].config.globals["on_experiment_failure"] = "pause"
+        self.set_state(m["state"], "paused", "D123-456")
+
+        with pytest.raises(RuntimeError, match="boom"):
+            self.crashing_callback(m["client"], m["msg"], m["state"])
+
+        m["state"].pause_after_failure.assert_called_once_with()
+        assert m["state"]._status_history == []
+        assert m["messages"]("controller/command/stop") == []
+        assert m["messages"]("controller/command/pause") == []
+
+    @pytest.mark.parametrize("status", ["starting", "awaiting_instruments", "ready"])
+    def test_stops_if_experiment_not_yet_running(self, recover_mocks, status):
+        m = recover_mocks
+        m["state"].config.globals["on_experiment_failure"] = "pause"
+        self.set_state(m["state"], status, "D123-456")
+
+        with pytest.raises(RuntimeError, match="boom"):
+            self.crashing_callback(m["client"], m["msg"], m["state"])
+
+        m["state"].pause_after_failure.assert_called_once_with()
+        assert m["state"]._status_history == ["error"]
+        assert len(m["messages"]("controller/command/stop")) == 1
+        assert m["messages"]("controller/command/pause") == []
 
     def test_recovers_once_when_nested(self, recover_mocks):
         @recover_on_exception
@@ -793,7 +842,7 @@ class TestRunning:
         messages = run_mocks["messages"]()
         assert len(messages) == 1 + len(instruments)
 
-        for i, column in enumerate(instruments):
+        for i, column in enumerate(instruments, start=1):
             instr_name, var_name = column.split("/", 1)
             assert messages[i].topic == f"instruments/{instr_name}/{var_name}/setpoint"
             assert json.loads(messages[i].payload) == {
@@ -817,8 +866,9 @@ class TestRunning:
 
         messages = run_mocks["messages"]()
         assert len(messages) == 1 + len(instruments)
-        assert messages[-1].topic == "controller/timer/command/start"
-        assert json.loads(messages[-1].payload) == {
+
+        assert messages[0].topic == "controller/timer/command/start"
+        assert json.loads(messages[0].payload) == {
             "source": "setpoint",
             "experiment_id": "D123-456",
             "duration": first_sp["duration"],
@@ -843,15 +893,205 @@ class TestRunning:
         assert state.past_setpoints == [last_setpoint]
 
 
+class TestPaused:
+    @pytest.fixture
+    def pause_mocks(self, message_bus, mock_state, mqtt_mocks, mqtt_validator_mocks):
+        with (
+            patch("src.on_controller_message.pub_err") as mock_publish_error,
+            patch("src.on_controller_message.experiment_id_matches") as mock_id_matches,
+            patch("src.on_controller_message.c_stopping") as mock_c_stopping,
+        ):
+            mock_id_matches.return_value = True
+            # Running its first setpoint
+            state = mock_state("end")
+            mqtt_mocks["client_class"](
+                id="controller",
+                topics="controller/#",
+                callback=c_running,
+                obj=state,
+            )
+
+            def get_decoded_bus_messages(topic=None):
+                return message_bus.get_messages(topic=topic, decoded=True)
+
+            yield {
+                "pub_err": mock_publish_error,
+                "id_matches": mock_id_matches,
+                "c_stopping": mock_c_stopping,
+                "state": state,
+                "controller_client": mqtt_mocks["client_instance"],
+                "messages": get_decoded_bus_messages,
+            }
+
+    # ========================================
+
+    def test_running_pauses(self, pause_mocks, capsys):
+        state = pause_mocks["state"]
+        assert state.status == "running"
+
+        msg = MockMessage(
+            topic="controller/command/pause",
+            payload=json.dumps({"experiment_id": "D123-456", "source": "ui"}),
+        )
+        c_running(pause_mocks["controller_client"], msg, state)
+
+        assert state.status == "paused"
+        assert pause_mocks["controller_client"].callback == c_paused
+        pause_mocks["id_matches"].assert_called_once_with(msg, state)
+        # A pause from the UI never times out
+        assert state.failure_paused_at is None
+        assert capsys.readouterr().out == "Experiment D123-456 paused by the ui.\n"
+        # The setpoints are held: nothing is sent
+        assert len(pause_mocks["messages"]()) == 0
+
+    def test_running_pauses_after_a_failure(self, pause_mocks, capsys):
+        state = pause_mocks["state"]
+        state.config.globals["pause_timeout"] = 600
+
+        msg = MockMessage(
+            topic="controller/command/pause",
+            payload=json.dumps({"experiment_id": "D123-456", "source": "controller"}),
+        )
+        with patch("src.on_controller_message.t.time", return_value=1000.0):
+            c_running(pause_mocks["controller_client"], msg, state)
+
+        assert state.status == "paused"
+        assert pause_mocks["controller_client"].callback == c_paused
+        assert state.failure_paused_at == 1000.0
+        assert capsys.readouterr().out == (
+            "Experiment D123-456 paused by the controller.\n"
+            "It will be stopped unless resumed within 600s.\n"
+        )
+
+    def test_running_ignores_pause_if_id_does_not_match(self, pause_mocks):
+        pause_mocks["id_matches"].return_value = False
+        state = pause_mocks["state"]
+
+        msg = MockMessage(
+            topic="controller/command/pause",
+            payload=json.dumps({"experiment_id": "other", "source": "ui"}),
+        )
+        c_running(pause_mocks["controller_client"], msg, state)
+
+        pause_mocks["id_matches"].assert_called_once_with(msg, state)
+        assert state.status == "running"
+        assert pause_mocks["controller_client"].callback == c_running
+
+    def test_paused_resumes(self, pause_mocks, capsys):
+        state = pause_mocks["state"]
+        state.status = "paused"
+        pause_mocks["controller_client"].callback = c_paused
+
+        msg = MockMessage(
+            topic="controller/command/resume",
+            payload=json.dumps({"experiment_id": "D123-456", "source": "ui"}),
+        )
+        state.failure_paused_at = 1000.0
+        c_paused(pause_mocks["controller_client"], msg, state)
+
+        assert state.status == "running"
+        assert pause_mocks["controller_client"].callback == c_running
+        pause_mocks["id_matches"].assert_called_once_with(msg, state)
+        state.reset_bad_instrument_counts.assert_called_once_with()
+        assert state.failure_paused_at is None
+        assert "Experiment D123-456 resumed." in capsys.readouterr().out
+        assert len(pause_mocks["messages"]()) == 0
+
+    def test_paused_ignores_resume_if_id_does_not_match(self, pause_mocks):
+        pause_mocks["id_matches"].return_value = False
+        state = pause_mocks["state"]
+        state.status = "paused"
+        pause_mocks["controller_client"].callback = c_paused
+
+        msg = MockMessage(
+            topic="controller/command/resume",
+            payload=json.dumps({"experiment_id": "other", "source": "ui"}),
+        )
+        c_paused(pause_mocks["controller_client"], msg, state)
+
+        assert state.status == "paused"
+        assert pause_mocks["controller_client"].callback == c_paused
+        pause_mocks["id_matches"].assert_called_once_with(msg, state)
+        state.reset_bad_instrument_counts.assert_not_called()
+
+    def test_paused_accepts_stop_signal(self, pause_mocks):
+        state = pause_mocks["state"]
+        state.status = "paused"
+
+        msg = MockMessage(topic="controller/command/stop", payload="not important")
+        c_paused(pause_mocks["controller_client"], msg, state)
+
+        pause_mocks["c_stopping"].assert_called_once_with(
+            pause_mocks["controller_client"], msg, state
+        )
+
+    def test_paused_defers_the_next_setpoint(self, pause_mocks):
+        # The setpoint's timer finished just as it was paused
+        state = pause_mocks["state"]
+        state.status = "paused"
+        setpoints = list(state.setpoints)
+
+        msg = MockMessage(
+            topic="controller/command/run",
+            payload=json.dumps({"experiment_id": "D123-456"}),
+        )
+        c_paused(pause_mocks["controller_client"], msg, state)
+
+        # No setpoint is sent, and the timer is restarted with no time left
+        assert state.setpoints == setpoints
+        messages = pause_mocks["messages"]()
+        assert len(messages) == 1
+        assert messages[0].topic == "controller/timer/command/start"
+        assert json.loads(messages[0].payload) == {
+            "source": "setpoint",
+            "experiment_id": "D123-456",
+            "duration": 0,
+        }
+
+    def test_paused_ignores_a_repeated_pause(self, pause_mocks, capsys):
+        state = pause_mocks["state"]
+        state.status = "paused"
+        state.failure_paused_at = 1000.0
+
+        msg = MockMessage(
+            topic="controller/command/pause",
+            payload=json.dumps({"experiment_id": "D123-456", "source": "controller"}),
+        )
+        c_paused(pause_mocks["controller_client"], msg, state)
+
+        assert state.status == "paused"
+        # Still times out from the first pause
+        assert state.failure_paused_at == 1000.0
+        pause_mocks["pub_err"].incompatible_controller_status.assert_not_called()
+        assert capsys.readouterr().out == "Experiment D123-456 already paused.\n"
+
+    def test_paused_incompatible_controller_status(self, pause_mocks):
+        state = pause_mocks["state"]
+        state.status = "paused"
+
+        msg = MockMessage(
+            topic="controller/command/something_else",
+            payload=json.dumps({"experiment_id": "D123-456", "source": "ui"}),
+        )
+        c_paused(pause_mocks["controller_client"], msg, state)
+
+        assert state.status == "paused"
+        pause_mocks["pub_err"].incompatible_controller_status.assert_called_once_with(
+            state, msg
+        )
+
+
 class TestStopping:
     @pytest.fixture
     def stop_mocks(self, message_bus, mock_state, mqtt_mocks, mqtt_validator_mocks):
         with (
             patch("src.on_controller_message.pub_err") as mock_publish_error,
+            patch("src.on_controller_message.experiment_id_matches") as mock_id_matches,
             patch("src.on_controller_message.c_idle") as mock_c_idle,
             patch("src.on_controller_message.dump_database_for_experiment") as mck_d,
             patch("src.on_controller_message.clear_running_experiment") as mock_cr,
         ):
+            mock_id_matches.return_value = True
             state = mock_state("end")
             mqtt_mocks["client_class"](
                 id="controller",
@@ -868,32 +1108,16 @@ class TestStopping:
 
             yield {
                 "pub_err": mock_publish_error,
+                "id_matches": mock_id_matches,
                 "c_idle": mock_c_idle,
                 "state": state,
                 "controller_client": mqtt_mocks["client_instance"],
-                "validate_message": mqtt_validator_mocks["validate_message"],
                 "messages": get_decoded_bus_messages,
                 "dump": mck_d,
                 "clear_running": mock_cr,
             }
 
     # ========================================
-
-    def test_invalid_message(self, stop_mocks):
-        err = MQTTValidationException("Invalid JSON")
-        stop_mocks["validate_message"].side_effect = err
-        assert stop_mocks["state"].status == "running"
-        stop_mocks["controller_client"].callback = c_stopping
-
-        msg = MockMessage(topic="controller/command/stop", payload="not json")
-        c_stopping(stop_mocks["controller_client"], msg, stop_mocks["state"])
-
-        stop_mocks["validate_message"].assert_called_once_with(msg.topic, msg.payload)
-        assert stop_mocks["state"].status == "running"
-        assert stop_mocks["controller_client"].callback == c_stopping
-        stop_mocks["pub_err"].message_validation.assert_called_once_with(err)
-        messages = stop_mocks["messages"]()
-        assert len(messages) == 0
 
     def test_incompatible_controller_status(self, stop_mocks):
         assert stop_mocks["state"].experiment_id == "D123-456"
@@ -925,10 +1149,9 @@ class TestStopping:
         stop_mocks["dump"].assert_not_called()
         assert len(stop_mocks["messages"]()) == 0
 
-    def test_checks_uid(self, stop_mocks):
-        assert stop_mocks["state"].experiment_id == "D123-456"
+    def test_ignores_stop_if_id_does_not_match(self, stop_mocks):
+        stop_mocks["id_matches"].return_value = False
         assert stop_mocks["state"].status == "running"
-        assert stop_mocks["controller_client"].callback == c_stopping
 
         msg = MockMessage(
             topic="controller/command/stop",
@@ -936,12 +1159,11 @@ class TestStopping:
         )
         c_stopping(stop_mocks["controller_client"], msg, stop_mocks["state"])
 
+        stop_mocks["id_matches"].assert_called_once_with(msg, stop_mocks["state"])
         assert stop_mocks["state"].status == "running"
-        stop_mocks["pub_err"].incompatible_uid.assert_called_once_with(
-            stop_mocks["state"], msg, "456", "controller"
-        )
-        messages = stop_mocks["messages"]()
-        assert len(messages) == 0
+        assert stop_mocks["controller_client"].callback == c_stopping
+        stop_mocks["dump"].assert_not_called()
+        assert len(stop_mocks["messages"]()) == 0
 
     def test_valid_end(self, stop_mocks, capsys):
         assert stop_mocks["state"].experiment_id == "D123-456"
@@ -954,6 +1176,7 @@ class TestStopping:
         )
         c_stopping(stop_mocks["controller_client"], msg, stop_mocks["state"])
 
+        stop_mocks["id_matches"].assert_called_once_with(msg, stop_mocks["state"])
         # Stopping, until the database is dumped (in the background)
         assert stop_mocks["state"]._status_history == ["stopping"]
         assert stop_mocks["controller_client"].callback == c_stopping
@@ -989,7 +1212,6 @@ class TestStopping:
         # Dumped once
         stop_mocks["dump"].assert_called_once()
         assert stop_mocks["state"]._status_history == ["stopping"]
-        stop_mocks["pub_err"].incompatible_uid.assert_not_called()
 
     def test_does_not_reset_if_already_moved_on(self, stop_mocks, capsys):
         msg = MockMessage(

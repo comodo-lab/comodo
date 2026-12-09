@@ -3,6 +3,7 @@ import json
 import os
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
+import threading
 import time as t
 import pytest
 from unittest.mock import MagicMock, patch, call
@@ -10,6 +11,7 @@ from unittest.mock import MagicMock, patch, call
 from influxdb_client.client.flux_table import FluxRecord
 
 from tests.conftest import (
+    MockMessage,
     message_bus,
     mqtt_mocks,
     mock_state,
@@ -18,6 +20,8 @@ from tests.conftest import (
 from src.controller_helper import (
     get_env_or_secret,
     assign_serial_id,
+    experiment_id_matches,
+    in_background,
     dump_database_for_experiment,
     dump_and_clear,
     move_experiment_file,
@@ -30,6 +34,7 @@ from src.controller_helper import (
     clear_running_experiment,
     recover_lost_experiment,
 )
+from utils.mqtt_validator import MQTTValidationException
 
 
 @pytest.fixture
@@ -220,6 +225,52 @@ class TestAssignSerialID:
             if os.path.exists(state.exp_file):
                 if t.time() - os.path.getctime(state.exp_file) < 15:
                     os.remove(state.exp_file)
+
+
+class TestExperimentIdMatches:
+    @pytest.fixture
+    def match_mocks(self, mqtt_validator_mocks):
+        with patch("src.controller_helper.pub_err") as mock_publish_error:
+            yield {
+                "pub_err": mock_publish_error,
+                "validate_message": mqtt_validator_mocks["validate_message"],
+                "state": SimpleNamespace(experiment_id="D123-456"),
+            }
+
+    def test_matches(self, match_mocks):
+        msg = MockMessage(
+            topic="controller/command/pause",
+            payload=json.dumps({"experiment_id": "D123-456", "source": "ui"}),
+        )
+
+        assert experiment_id_matches(msg, match_mocks["state"])
+
+        match_mocks["validate_message"].assert_called_once_with(msg.topic, msg.payload)
+        match_mocks["pub_err"].incompatible_uid.assert_not_called()
+        match_mocks["pub_err"].message_validation.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "payload, received_id",
+        [({"experiment_id": "other"}, "other"), ({}, None)],
+    )
+    def test_does_not_match(self, match_mocks, payload, received_id):
+        msg = MockMessage(topic="controller/command/stop", payload=json.dumps(payload))
+
+        assert not experiment_id_matches(msg, match_mocks["state"])
+
+        match_mocks["pub_err"].incompatible_uid.assert_called_once_with(
+            match_mocks["state"], msg, received_id, "controller"
+        )
+
+    def test_invalid_message(self, match_mocks):
+        err = MQTTValidationException("Invalid JSON")
+        match_mocks["validate_message"].side_effect = err
+        msg = MockMessage(topic="controller/command/stop", payload="not json")
+
+        assert not experiment_id_matches(msg, match_mocks["state"])
+
+        match_mocks["pub_err"].message_validation.assert_called_once_with(err)
+        match_mocks["pub_err"].incompatible_uid.assert_not_called()
 
 
 def record(time, topic, field, value):
@@ -714,6 +765,20 @@ class TestWriteData:
             [iso(0.5), "0.5", "25.0"],
         ]
 
+    def test_manual_setpoints_in_the_setpoint_column(self, tmp_path):
+        rows = self.write(
+            tmp_path,
+            [
+                record(0.5, f"{FURNACE}/setpoint", "value", 30.0),
+                record(1.5, f"ui/manual_control/{FURNACE}/setpoint", "value", 35.0),
+            ],
+        )
+        assert rows == [
+            ["time", "elapsed_s", "furnace/temperature_setpoint"],
+            [iso(0.5), "0.5", "30.0"],
+            [iso(1.5), "1.5", "35.0"],
+        ]
+
     def test_no_data(self, tmp_path):
         assert self.write(tmp_path, []) == [["time", "elapsed_s"]]
 
@@ -809,3 +874,47 @@ class TestRunningExperiment:
         assert "unknown" in rec_mocks["pub_err"].lost_experiment.call_args.args[0]
         rec_mocks["dump"].assert_not_called()
         assert not os.path.exists(running_experiment_path())
+
+
+class TestInBackground:
+    def test_runs_in_another_thread(self):
+        started = threading.Event()
+        release = threading.Event()
+        done = threading.Event()
+        received = []
+
+        def wait(client, msg, obj):
+            received.append((client, msg, obj))
+            started.set()
+            release.wait(1)
+            done.set()
+
+        # Returns while the callback is still waiting
+        in_background(wait)("client", "msg", "obj")
+        assert started.wait(1)
+        assert not done.is_set()
+        release.set()
+        assert done.wait(1)
+        assert received == [("client", "msg", "obj")]
+
+    def test_keeps_name(self):
+        def on_timer_message(client, msg, obj):
+            pass
+
+        assert in_background(on_timer_message).__name__ == "on_timer_message"
+
+    def test_publishes_exceptions(self, mqtt_mocks, capsys):
+        def fail(client, msg, obj):
+            raise ValueError("boom")
+
+        in_background(fail)(None, None, None)
+        for _ in range(100):
+            if mqtt_mocks["publisher_instance"].publish.called:
+                break
+            t.sleep(0.01)
+
+        topic, payload = mqtt_mocks["publisher_instance"].publish.call_args.args
+        assert topic == "error/mqtt"
+        assert "boom" in payload
+        captured = capsys.readouterr()
+        assert "Unhandled exception in fail: boom" in captured.out

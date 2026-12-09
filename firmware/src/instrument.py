@@ -90,7 +90,7 @@ class BaseInstrument(ABC):
             broker_address=self.config["MQTT_HOST"],
             user=self.config["MQTT_USER"],
             password=self.config["MQTT_PASS"],
-            connection_timeout=60,
+            keepalive=60,
         )
 
     def simulation_input(self, name):

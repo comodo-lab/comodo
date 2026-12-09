@@ -90,6 +90,11 @@ def mock_state(mock_comodo_config, mock_experiment_dict, mock_setpoints):
             state_obj.instruments_ready = False
 
         state_obj.reset = MagicMock(side_effect=reset)
+        state_obj.failure_paused_at = None
+        type(state_obj).pauses_on_failure = cstate.pauses_on_failure
+        state_obj.pause_after_failure = MagicMock(
+            side_effect=lambda: cstate.pause_after_failure(state_obj)
+        )
         state_obj.get_expected_spc_config = lambda spc_id: (
             None
             if state_obj.exp_config is None

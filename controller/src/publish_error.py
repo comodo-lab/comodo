@@ -44,6 +44,17 @@ def lost_experiment(experiment_id):
     )
 
 
+def instrument_paused(instrument_name, experiment_id):
+    """
+    Publishes an error message when an instrument pauses itself while the experiment is running.
+    """
+    print_and_publish(
+        topic="error/controller",
+        code="instrument_paused",
+        message=f"Instrument {instrument_name} paused while experiment {experiment_id} was running.",
+    )
+
+
 def incompatible_controller_status(obj, msg):
     """
     Publishes an error message when the mqtt request is incompatible with the current controller status.
@@ -160,7 +171,7 @@ def invalid_instrument_config(instrument_name, expected, received):
 
 
 def invalid_spc_config(spc_id, expected, received):
-    e = f"Setpoint controller '{spc_id}' misconfigured. Expected PID: {expected}; Received: {received}."
+    e = f"Setpoint controller '{spc_id}' misconfigured. Expected: {expected}; Received: {received}."
     print_and_publish(
         topic="error/setpoint_controller",
         code="configuration",

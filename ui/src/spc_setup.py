@@ -12,8 +12,10 @@ NULLABLE = ["max_rate"]
 
 def to_spc_config(rows):
     """
-    Returns the config of each spc as a dict of {name: {"pid": {k_p, k_i, k_d...}}}.
-    Raises a ValueError if any non-nullable parameter is not a number.
+    Returns the config of each spc as a dict of
+    {name: {"pid": {k_p, k_i, k_d...}, "disable_on_pause": bool}}.
+    Raises a ValueError if any non-nullable parameter is not a number,
+    or disable_on_pause is not a boolean.
     """
     config = {}
     for row in rows or []:
@@ -29,7 +31,13 @@ def to_spc_config(rows):
                     f"Invalid {PID_NAME_MAP[key]} for setpoint controller "
                     f"'{row.get('name')}': {value!r}. PID parameters must be numbers."
                 )
-        config[row["name"]] = {"pid": pid}
+        disable_on_pause = row.get("disable_on_pause", True)
+        if not isinstance(disable_on_pause, bool):
+            raise ValueError(
+                f"Invalid Disable on pause for setpoint controller "
+                f"'{row.get('name')}': {disable_on_pause!r}. It must be true or false."
+            )
+        config[row["name"]] = {"pid": pid, "disable_on_pause": disable_on_pause}
     return config
 
 
@@ -43,6 +51,11 @@ def get_spc_setup(data=[]):
         {"headerName": name, "field": key, "cellDataType": "number"}
         for key, name in PID_NAME_MAP.items()
     ]
+    pause_column = {
+        "headerName": "Disable on pause",
+        "field": "disable_on_pause",
+        "cellDataType": "boolean",
+    }
     name_column = {
         "headerName": "Setpoint controller",
         "field": "name",
@@ -54,13 +67,15 @@ def get_spc_setup(data=[]):
         html.P(
             "PID parameters sent to the setpoint controllers when an experiment "
             "starts. All of them are required, except the max rate of change "
-            "(empty means no limit)."
+            "(empty means no limit). "
+            "Disable on pause: whether the setpoint controller stops regulating "
+            "(holding the actuator's setpoint) while the experiment is paused."
         ),
         dbc.Row(
             [
                 dag.AgGrid(
                     id=component_id,
-                    columnDefs=[name_column] + pid_columns,
+                    columnDefs=[name_column] + pid_columns + [pause_column],
                     rowData=data,
                     className="ag-theme-alpine",
                     defaultColDef={"editable": True, "resizable": True},

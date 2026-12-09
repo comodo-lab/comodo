@@ -63,6 +63,8 @@ class TestConfigLoad:
             "simulation_inputs": {},
             "heartbeat_interval": 1.0,
             "max_missed_heartbeats": 3,
+            "on_experiment_failure": "stop",
+            "pause_timeout": None,
             "experiment": {},
         }
         assert (

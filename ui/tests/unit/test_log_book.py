@@ -97,6 +97,18 @@ class TestLogBook:
                 "Experiment D26-001 completed successfully.",
             ),
             (
+                "controller/command/pause",
+                {"experiment_id": "D26-001", "source": "ui"},
+                "controller",
+                "Experiment D26-001 paused by the ui.",
+            ),
+            (
+                "controller/command/resume",
+                {"experiment_id": "D26-001", "source": "ui"},
+                "controller",
+                "Experiment D26-001 resumed by the ui.",
+            ),
+            (
                 "controller/command/stop",
                 {"experiment_id": "D26-001"},
                 "controller",
@@ -127,6 +139,43 @@ class TestLogBook:
             }
         ]
 
+    def test_manual_setpoint(self, monkeypatch):
+        receive(
+            "ui/manual_control/instruments/furnace/temperature/setpoint",
+            {"value": 30},
+            100,
+            monkeypatch,
+        )
+        data = lb.snapshot()
+        assert data["errors"] == 0
+        assert data["entries"] == [
+            {
+                "id": 1,
+                "received": 100,
+                "type": "event",
+                "source": "ui",
+                "code": "ui/manual_control",
+                "message": "Manual setpoint for furnace/temperature: 30.",
+            }
+        ]
+
+    @pytest.mark.parametrize(
+        "command, action", [("pause", "paused"), ("resume", "activated")]
+    )
+    def test_manual_spc_pause(self, monkeypatch, command, action):
+        receive(
+            f"ui/manual_control/setpoint_controllers/a-b--c-d/{command}",
+            {"experiment_id": "exp-7"},
+            100,
+            monkeypatch,
+        )
+        entry = lb.snapshot()["entries"][0]
+        assert entry["type"] == "event"
+        assert entry["code"] == "ui/manual_control"
+        assert entry["message"] == (
+            f"Setpoint controller a-b--c-d {action} by hand (experiment exp-7)."
+        )
+
     def test_event_with_invalid_payload(self, monkeypatch):
         receive("controller/command/stop", "not json", 100, monkeypatch)
         assert lb.snapshot()["entries"][0]["message"] == "Stopping experiment None."
@@ -137,9 +186,12 @@ class TestLogBook:
         lb.start(id="ui-errors")
         assert created["topics"] == [
             "error/#",
+            "ui/manual_control/#",
             "ui/start",
             "controller/command/start",
             "controller/event/end",
+            "controller/command/pause",
+            "controller/command/resume",
             "controller/command/stop",
             "controller/command/reset",
         ]

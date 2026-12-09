@@ -20,11 +20,14 @@ def render(tmp_path):
     and returns the parsed compose file.
     """
 
-    def _render(instruments):
+    def _render(instruments, **experiment_monitoring):
         comodo_config = {
             "global": {
                 "heartbeat": {"interval": 2},
-                "experiment_monitoring": {"max_missed_heartbeats": 4},
+                "experiment_monitoring": {
+                    "max_missed_heartbeats": 4,
+                    **experiment_monitoring,
+                },
             },
             "instruments": instruments,
         }
@@ -90,6 +93,8 @@ class TestInstrumentService:
             "SIMULATION_INPUTS": "null",
             "HEARTBEAT_INTERVAL": 2.0,
             "MAX_MISSED_HEARTBEATS": 4,
+            "ON_EXPERIMENT_FAILURE": "stop",
+            "PAUSE_TIMEOUT": "",
         }
 
     def test_every_variable_of_an_instrument(self, render):
@@ -295,6 +300,26 @@ class TestSetpointController:
 
 
 class TestFirmwareConfig:
+    def test_firmware_loads_pause_on_failure(self, render, monkeypatch):
+        compose = render(
+            {
+                "furnace": {
+                    "firmware": "carbolite_gero.tg3",
+                    "address": "1.2.3.4",
+                    "variables": {"temperature": {}},
+                }
+            },
+            on_experiment_failure="pause",
+            pause_timeout=90,
+        )
+        for key, value in compose["services"]["furnace"]["environment"].items():
+            monkeypatch.setenv(key, str(value))
+
+        loaded = config.load_config()
+
+        assert loaded["ON_EXPERIMENT_FAILURE"] == "pause"
+        assert loaded["PAUSE_TIMEOUT"] == 90.0
+
     def test_firmware_loads_the_rendered_environment(self, render, monkeypatch):
         compose = render(
             {
