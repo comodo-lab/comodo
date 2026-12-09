@@ -205,9 +205,7 @@ class InstrumentState:
         if msg.topic in ["controller/event/end", "controller/command/stop"]:
             self.reset()
         elif msg.topic == "controller/command/pause":
-            self._paused = True
-            self.status = "paused"
-            print(f"Instrument {self.instrument.config['INSTRUMENT_NAME']} paused.")
+            self.pause()
         elif msg.topic.startswith("ui/manual_control/"):
             self.ignore_manual_setpoint(msg)
         elif msg.topic.endswith("setpoint"):
@@ -240,6 +238,16 @@ class InstrumentState:
             print(
                 f"WARNING: Received {msg.topic} while instrument is {self.status}. Ignoring..."
             )
+
+    def pause(self):
+        """
+        Pauses the experiment: the instrument holds its setpoints, and only takes manual ones (see paused_cb).
+        In error, it stays in error until it recovers, and then goes back to paused.
+        """
+        self._paused = True
+        if self.status != "error":
+            self.status = "paused"
+        print(f"Instrument {self.instrument.config['INSTRUMENT_NAME']} paused.")
 
     def handle_setpoint(self, msg):
         """

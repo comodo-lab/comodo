@@ -692,6 +692,31 @@ class TestInstrumentState:
         captured = capsys.readouterr()
         assert "Instrument test_instrument paused." in captured.out
 
+    @pytest.mark.parametrize("status", ["running", "paused"])
+    def test_pause(self, is_mocks, capsys, status):
+        istate = state.InstrumentState(is_mocks["config"])
+        istate.status = status
+
+        istate.pause()
+
+        assert istate.status == "paused"
+        assert istate._paused is True
+        assert istate.client.callback == istate.paused_cb
+        assert "Instrument test_instrument paused." in capsys.readouterr().out
+
+    def test_pause_in_error_recovers_to_paused(self, is_mocks):
+        istate = state.InstrumentState(is_mocks["config"])
+        istate.instrument.config["experiment"]["experiment_id"] = "e-123"
+        istate.status = "error"
+
+        istate.pause()
+
+        # In error until it recovers
+        assert istate.status == "error"
+        assert istate._paused is True
+        istate.recover_from_error()
+        assert istate.status == "paused"
+
     def test_paused_cb_resume(self, is_mocks, capsys):
         istate = state.InstrumentState(is_mocks["config"])
         istate._paused = True

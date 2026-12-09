@@ -67,8 +67,11 @@ class TestFirmwareWatchdog:
         assert wd.interval == 1.0
         # MAX_MISSED_HEARTBEATS x HEARTBEAT_INTERVAL
         assert wd.timeout == 3.0
+        assert wd.pauses is True
+        assert wd.pause_timeout == 600.0
         # Not armed until the controller is first heard from
         assert wd.last_contact is None
+        assert wd.paused_by_watchdog is False
 
     def test_checks_every_interval_until_stopped(self, wd_mocks):
         wd = self.create_watchdog(wd_mocks)
@@ -122,6 +125,115 @@ class TestFirmwareWatchdog:
             wd.check()
 
         wd_mocks["state"].safe_stop.assert_not_called()
+
+    # ---------- With ON_EXPERIMENT_FAILURE set to pause, during an experiment
+
+    def with_experiment(self, wd_mocks, status="running"):
+        wd_mocks["state"].status = status
+        wd_mocks["state"].instrument.config["experiment"]["experiment_id"] = "e-123"
+        return self.create_watchdog(wd_mocks)
+
+    PAUSE_MESSAGE = (
+        "[test_instrument] No valid heartbeats from the controller for more than 3.0s. "
+        "Experiment e-123 paused, safe stop in 610.0s unless the controller is back."
+    )
+
+    @pytest.mark.parametrize("status", ["running", "paused", "error"])
+    def test_check_pauses_after_timeout(self, wd_mocks, capsys, status):
+        wd = self.with_experiment(wd_mocks, status)
+        with patch("src.watchdog.time.monotonic", return_value=13.5):
+            wd.check()
+
+        wd_mocks["state"].pause.assert_called_once_with()
+        wd_mocks["state"].safe_stop.assert_not_called()
+        assert wd.paused_by_watchdog is True
+        wd_mocks["publisher"].publish.assert_called_once_with(
+            "error/instrument",
+            json.dumps({"code": "controller_lost", "message": self.PAUSE_MESSAGE}),
+        )
+        assert f"ERROR: {self.PAUSE_MESSAGE}" in capsys.readouterr().out
+
+    def test_check_pauses_once(self, wd_mocks):
+        wd = self.with_experiment(wd_mocks)
+        for now in [13.5, 14.5, 300.0]:
+            with patch("src.watchdog.time.monotonic", return_value=now):
+                wd.check()
+
+        wd_mocks["state"].pause.assert_called_once_with()
+        wd_mocks["publisher"].publish.assert_called_once()
+        wd_mocks["state"].safe_stop.assert_not_called()
+
+    def test_check_pauses_even_if_publishing_fails(self, wd_mocks, capsys):
+        wd = self.with_experiment(wd_mocks)
+        wd_mocks["publisher"].publish.side_effect = MQTTMessageError("not connected")
+        with patch("src.watchdog.time.monotonic", return_value=13.5):
+            wd.check()
+
+        wd_mocks["state"].pause.assert_called_once_with()
+        assert (
+            "WARNING: Could not publish the pause: not connected"
+            in capsys.readouterr().out
+        )
+
+    def test_check_safe_stops_after_the_pause_timeout(self, wd_mocks):
+        wd = self.with_experiment(wd_mocks)
+        wd.paused_by_watchdog = True
+        # Last contact + timeout + PAUSE_TIMEOUT + PAUSE_MARGIN = 10 + 3 + 600 + 10
+        with patch("src.watchdog.time.monotonic", return_value=623.0):
+            wd.check()
+        wd_mocks["state"].safe_stop.assert_not_called()
+
+        with patch("src.watchdog.time.monotonic", return_value=623.5):
+            wd.check()
+        wd_mocks["state"].safe_stop.assert_called_once_with(
+            "No valid heartbeats from the controller for more than 3.0s. "
+            "Paused for more than 610.0s."
+        )
+
+    def test_check_safe_stops_with_stop_on_failure(self, wd_mocks):
+        wd = self.with_experiment(wd_mocks)
+        wd.pauses = False
+        with patch("src.watchdog.time.monotonic", return_value=13.5):
+            wd.check()
+
+        wd_mocks["state"].pause.assert_not_called()
+        wd_mocks["state"].safe_stop.assert_called_once_with(
+            "No valid heartbeats from the controller for more than 3.0s."
+        )
+
+    def test_controller_back_stays_paused(self, wd_mocks, capsys):
+        wd = self.with_experiment(wd_mocks, "paused")
+        wd.paused_by_watchdog = True
+        with patch("src.watchdog.time.monotonic", return_value=20.0):
+            wd.on_heartbeat({"config": {"experiment_id": "e-123"}})
+
+        assert wd.last_contact == 20.0
+        assert wd.paused_by_watchdog is False
+        # Until the experiment is resumed
+        assert wd_mocks["state"].status == "paused"
+        assert (
+            "test_instrument heard from the controller again. "
+            "Staying paused until the experiment is resumed."
+        ) in capsys.readouterr().out
+
+    def test_controller_back_without_the_experiment_does_not_count(self, wd_mocks):
+        wd = self.with_experiment(wd_mocks, "paused")
+        wd.paused_by_watchdog = True
+        with patch("src.watchdog.time.monotonic", return_value=20.0):
+            wd.on_heartbeat({"config": {"experiment_id": None}})
+
+        assert wd.last_contact == 10.0
+        assert wd.paused_by_watchdog is True
+
+    def test_reset_clears_the_watchdog_pause(self, wd_mocks):
+        wd = self.with_experiment(wd_mocks, "paused")
+        wd.paused_by_watchdog = True
+
+        wd.on_reset({"source": "ui"})
+
+        assert wd.paused_by_watchdog is False
+
+    # ----------
 
     def test_on_message_routes_heartbeat_and_reset(self, wd_mocks):
         wd = self.create_watchdog(wd_mocks)

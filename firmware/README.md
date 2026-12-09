@@ -252,7 +252,7 @@ stateDiagram-v2
     waiting --> error: cannot measure or set setpoint
     running --> waiting: experiment stopped
     running --> error: cannot measure or set setpoint
-    running --> paused: experiment paused
+    running --> paused: experiment paused, or controller lost (with pause)
     paused --> running: experiment resumed
     paused --> waiting: experiment stopped
     paused --> error: cannot measure or set setpoint
@@ -276,6 +276,15 @@ Once armed, it listens to the controller's heartbeat (`controller/heartbeat`), a
 - Every actuator goes to its `SAFE_STOP_SETPOINTS`, through the instrument, which needs no network.
 - The experiment id is cleared, and the status is set to `safe_stop`.
 - The error is printed, and published on `error/instrument` (with `code` `safe_stop`) if the broker can be reached.
+
+With `ON_EXPERIMENT_FAILURE` set to `pause`, during an experiment, the watchdog pauses the instrument instead, so someone has the chance to fix the problem:
+- The instrument holds its setpoints, and reports `paused` (or stays in `error` until it recovers, and then goes back to `paused`), as when the experiment is paused.
+- The pause is printed, and published on `error/instrument` (with `code` `controller_lost`) if the broker can be reached.
+- If the controller is still silent `PAUSE_TIMEOUT` + 10 seconds later, it safe stops. The extra 10 seconds let a controller that is still alive
+  (e.g. the instrument lost the network) stop the experiment itself once its own pause times out, which is clearer in the MQTT history.
+- If the controller comes back, the instrument stays paused, until the experiment is resumed (or stopped), so someone checks it first.
+
+Without an experiment there is nothing to pause, so it safe stops as with `stop`.
 
 If the instrument is not running an experiment, any heartbeat is valid. If it is running an experiment, the watchdog only counts a heartbeat from the controller as valid if it is for the same experiment. This way, if the controller restarts and loses the experiment, or if the experiment's end or stop was missed, the instrument will safe stop, instead of continuing to run an experiment that the controller doesn't know about.
 

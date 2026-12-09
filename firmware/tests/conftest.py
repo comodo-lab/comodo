@@ -68,7 +68,11 @@ def mock_load_config(firmware_env):
         "HEARTBEAT_INTERVAL": float(firmware_env["HEARTBEAT_INTERVAL"]),
         "MAX_MISSED_HEARTBEATS": int(firmware_env["MAX_MISSED_HEARTBEATS"]),
         "ON_EXPERIMENT_FAILURE": firmware_env["ON_EXPERIMENT_FAILURE"],
-        "PAUSE_TIMEOUT": float(firmware_env["PAUSE_TIMEOUT"]),
+        "PAUSE_TIMEOUT": (
+            float(firmware_env["PAUSE_TIMEOUT"])
+            if firmware_env["PAUSE_TIMEOUT"]
+            else None
+        ),
         "experiment": {"experiment_id": None},
     }
     return config

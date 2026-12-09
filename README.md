@@ -187,6 +187,7 @@ All of the settings below are required, and must be positive numbers, unless sta
   - `on_experiment_failure` (optional): What to do when an experiment fails, `stop` (default) or `pause`.
     With `stop`, the controller stops the experiment, and instruments safe stop if they lose the controller.
     With `pause`, the controller pauses the experiment instead, to give someone the chance to fix it and resume it, for up to `pause_timeout`.
+    Instruments that lose the controller pause too, and only safe stop if it isn't back within `pause_timeout` + 10 seconds.
   - `pause_timeout` (required with `pause`): Time in seconds a failure pause may last before the experiment is stopped.
     A pause from the UI never times out.
 - `watchdog`: The watchdog checks that the controller is alive, by listening to its heartbeats.
