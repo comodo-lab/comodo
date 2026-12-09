@@ -28,7 +28,7 @@ bibliography: paper.bib
 # Summary
 
 **`comodo`** is a software stack that allows you to control, monitor, design and oversee laboratory experiments.
-Through a friendly web interface, users create a timeline for their expeirment and trigger its execution.
+Through a friendly web interface, users create a timeline for their experiment and trigger its execution.
 The stack handles the delivery of the experiment; controlling, monitoring and reporting throughout. 
 
 **`comodo`** employs a distributed architecture:
@@ -156,7 +156,7 @@ This again introduces robustness to the experiment control, and facilitates debu
 It also decouples individual components, allowing them to operate independently.
 This further aids in making the system extensible, and it makes it easier to replace one component with another, adding flexibility.
 
-Additionally, other actors from the research group can tap into the communications, and start analising the data, without interfering in the experiment execution.
+Additionally, other actors from the research group can tap into the communications, and start analysing the data, without interfering in the experiment execution.
 This makes the setup inherently available to more complete Digital Twinning implementations.
 
 ## Simplicity: Experiment definition and control
