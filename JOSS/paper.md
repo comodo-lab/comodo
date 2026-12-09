@@ -187,32 +187,32 @@ The stack handles the complexity of the control, and adjusts the valve position 
 
 This section provides a walkthrough of the `comodo` user interface, which is what its day to day use looks like.
 <figure>
-  <img src="JOSS/images/00_timeline.png" alt="experiment timeline">
+  <img src="images/00_timeline.png" alt="experiment timeline">
   <figcaption>Figure 1: Configure the experiment timeline.</figcaption>
 </figure>
 <figure>
   <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
-    <img src="JOSS/images/01_instrument_settings.png" alt="instrument settings">
-    <img src="JOSS/images/02_setpoint_controllers.png" alt="setpoint controllers">
-    <img src="JOSS/images/03_global_settings.png" alt="global settings">
+    <img src="images/01_instrument_settings.png" alt="instrument settings">
+    <img src="images/02_setpoint_controllers.png" alt="setpoint controllers">
+    <img src="images/03_global_settings.png" alt="global settings">
   </div>
   <figcaption>Figure 2: Optionally adjust instrument settings (a), setpoint controllers (b) or global settings (c).</figcaption>
 </figure>
 <figure>
   <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
-    <img src="JOSS/images/04_control_panel_ready.png" alt="control panel ready to run">
-    <img src="JOSS/images/05_control_panel_running.png" alt="control panel running">
-    <img src="JOSS/images/06_control_panel_paused.png" alt="control panel paused">
-    <img src="JOSS/images/07_control_panel_manual_control.png" alt="control panel manual control">
-    <img src="JOSS/images/08_control_panel_paused_spc.png" alt="paused setpoint controllers">
+    <img src="images/04_control_panel_ready.png" alt="control panel ready to run">
+    <img src="images/05_control_panel_running.png" alt="control panel running">
+    <img src="images/06_control_panel_paused.png" alt="control panel paused">
+    <img src="images/07_control_panel_manual_control.png" alt="control panel manual control">
+    <img src="images/08_control_panel_paused_spc.png" alt="paused setpoint controllers">
     <figcaption style="grid-column: 3; align-self: end;">Figure 3: The experiment can be started and run automatically (a,b), or paused (c) and manually controlled (d).
   Setpoint controllers can also be used during the pause, or be paused themselves (e), to directly control actuators.</figcaption>
   </div>
 </figure>
 <figure>
   <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-    <img src="JOSS/images/09_data_monitor.png" alt="data monitor">
-    <img src="JOSS/images/10_event_log.png" alt="event log">
+    <img src="images/09_data_monitor.png" alt="data monitor">
+    <img src="images/10_event_log.png" alt="event log">
   </div>
   <figcaption>Figure 4: The data monitor (a) and event log (b) provide real-time information about the experiment.</figcaption>
 </figure>
