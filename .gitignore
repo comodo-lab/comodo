@@ -1,5 +1,10 @@
 # Comodo
 .env
 
+# JOSS
+*.pdf
+jats/
+
+# Byte-compiled / optimized / DLL files
 # Temp files
 __pycache__/

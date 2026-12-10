@@ -1,0 +1,30 @@
+{
+  "@context": "https://raw.githubusercontent.com/codemeta/codemeta/master/codemeta.jsonld",
+  "@type": "Code",
+  "author": [
+    {
+      "@id": "0000-0002-5906-221X",
+      "@type": "Person",
+      "email": "",
+      "name": "fherreazcue",
+      "affiliation": "University of Manchester"
+    },
+    {
+      "@id": "0000-0002-4565-9760",
+      "@type": "Person",
+      "email": "",
+      "name": "Oliver Woolland",
+      "affiliation": "University of Manchester"
+    }
+  ],
+  "identifier": "",
+  "codeRepository": "https://github.com/comodo-lab/comodo",
+  "datePublished": "2026-12-10",
+  "dateModified": "2026-12-10",
+  "dateCreated": "2026-12-10",
+  "description": "Comodo is an open-source platform for controlling and monitoring scientific experiments.",
+  "keywords": "experiments, automation, control, telemetry, Python, firmware",
+  "license": "MIT",
+  "title": "comodo",
+  "version": "v2.1.0"
+}
