@@ -37,11 +37,12 @@ A central controller module performs orchestration and executes the experiment;
 Firmware modules running at the edge control individual instruments.
 
 The components of **`comodo`** communicate with each other via MQTT messages, enabling distributed command and control, service monitoring and data exchange.
-All messages passing through the **`comodo`** network are recorded and timestamped, creating a detailed audit trail of experiments and allowing detailed reconstruction after the fact.
+All messages passing through the **`comodo`** network are recorded and timestamped.
+This creates a detailed audit trail of experiments and allows detailed reconstruction after the fact.
 
 The software stack is run and deployed using Docker Compose.
 This allows to maintain strict modularity and reliability, while ensuring it is accessible to the widest possible range of users.
-It also provides a versionable, repeatable, setup process for users.
+It also provides a versionable and repeatable setup process.
 
 Further automation using a central executable (`comodo.sh`) makes the whole deployment into only a few steps.
 
@@ -136,7 +137,8 @@ The core instrument functionality is maintained in a single, well-tested codebas
 
 ## Decentralisation and modularity
 
-**`comodo`** is designed as a decentralised stack of smaller software components, in the form of docker containers, which each perform a specific task.
+**`comodo`** is designed as a decentralised stack of smaller software components.
+Each component performs a specific task, and they exist in the form of docker containers.
 This includes the experiment controller, instrument drivers, communication broker, data storage and user interface.
 Because of this, the code is inherently modular, portable, scalable, and easy to deploy.
 It also makes the system able to conform to any network or deployment topology that may be required by the specifics of a deployment scenario.
@@ -179,7 +181,7 @@ It is important to note that **`comodo`** is also equipped to help in controllin
 It is fairly common to find that the variable that needs to be controlled is not directly acted on, but can be influenced through other means.
 For example, the pressure in a tank can be controlled by opening or closing a valve.
 
-These abstractions are handled in **`comodo`** by Proportional-Integral-Derivative (PID) control loops.
+These abstractions are handled in **`comodo`** by *"setpoint controllers"*, which implement Proportional-Integral-Derivative (PID) control loops.
 For the end user, it means that the experiment definition table presents "pressure" as a *controllable* variable.
 The stack handles the complexity of the control, and adjusts the valve position to achieve the desired pressure.
 
