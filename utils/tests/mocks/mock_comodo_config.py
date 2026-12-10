@@ -21,6 +21,8 @@ def mock_comodo_config(mock_comodo_yaml_dict):
         "max_missed_heartbeats": 3,
         "bad_state_tolerance": 7,
         "missed_setpoint_tolerance": 7,
+        "on_experiment_failure": "stop",
+        "pause_timeout": None,
     }
 
     mock_config.instruments = {
@@ -177,6 +179,8 @@ def mock_comodo_config(mock_comodo_yaml_dict):
         "simulation_inputs": {},
         "heartbeat_interval": 1.0,
         "max_missed_heartbeats": 3,
+        "on_experiment_failure": "stop",
+        "pause_timeout": None,
         "experiment": {},
     }
 

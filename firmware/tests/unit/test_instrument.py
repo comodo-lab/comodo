@@ -328,7 +328,7 @@ class TestBaseInstrument:
             broker_address=mock_config["MQTT_HOST"],
             user=mock_config["MQTT_USER"],
             password=mock_config["MQTT_PASS"],
-            connection_timeout=60,
+            keepalive=60,
         )
         assert res is bi_mocks["client"](f"{mock_config['INSTRUMENT_NAME']}_external")
 

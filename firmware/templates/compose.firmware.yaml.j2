@@ -90,6 +90,8 @@ services:
       SIMULATION_INPUTS: '{{ instrument_simulation_inputs.get(name) | tojson }}'
       HEARTBEAT_INTERVAL: {{ (global.heartbeat.interval) | float }}
       MAX_MISSED_HEARTBEATS: {{ global.experiment_monitoring.max_missed_heartbeats }}
+      ON_EXPERIMENT_FAILURE: "{{ global.experiment_monitoring.on_experiment_failure | default('stop') }}"
+      PAUSE_TIMEOUT: "{{ global.experiment_monitoring.pause_timeout | default('') }}"
 {%- if instr.address.startswith('/dev/') %}
     devices:
       - "{{ instr.address }}:{{ instr.address }}"

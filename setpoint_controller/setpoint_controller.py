@@ -116,12 +116,13 @@ class SetpointController:
         """Setpoint controller orchestration state. PID values live only in the PID."""
 
         __slots__ = [
-            "_enabled",
             "_status",
             "_sensor_setpoint",
             "_sensor_measurement",
             "_actuator_setpoint",
+            "_paused",
             "experiment_id",
+            "controller_paused",
         ]
 
         item_keys = tuple(slot.lstrip("_") for slot in __slots__)
@@ -130,22 +131,23 @@ class SetpointController:
             "idle",
             "adjusting",
             "ready",
+            "paused",
             "error",
         ]
 
         def __init__(self):
-            self._enabled = True
             self._status = "idle"
             self._sensor_setpoint = None
             self._sensor_measurement = None
             self._actuator_setpoint = None
+            self._paused = False
             self.experiment_id = None
+            self.controller_paused = False
 
         def as_dict(self):
             return {
                 "state": {
                     "status": self.status,
-                    "enabled": self.enabled,
                     "sensor_measurement": self.sensor_measurement,
                     "actuator_setpoint": self.actuator_setpoint,
                     "experiment_id": self.experiment_id,
@@ -154,22 +156,6 @@ class SetpointController:
                     "sensor_setpoint": self.sensor_setpoint,
                 },
             }
-
-        @property
-        def enabled(self) -> bool:
-            return self._enabled
-
-        @enabled.setter
-        def enabled(self, value: bool):
-            if not isinstance(value, bool):
-                raise TypeError(f"Enabled must be a boolean value, got {type(value)}")
-            self._enabled = value
-            if not value:
-                self._status = "idle"
-                self._sensor_setpoint = None
-                self._sensor_measurement = None
-                self._actuator_setpoint = None
-                self.experiment_id = None
 
         @property
         def status(self) -> str:
@@ -186,7 +172,23 @@ class SetpointController:
                 self._sensor_setpoint = None
                 self._sensor_measurement = None
                 self._actuator_setpoint = None
+                self._paused = False
                 self.experiment_id = None
+                self.controller_paused = False
+
+        @property
+        def paused(self) -> bool:
+            return self._paused
+
+        @paused.setter
+        def paused(self, value: bool):
+            if not isinstance(value, bool):
+                raise TypeError(f"Paused must be a boolean value, got {type(value)}")
+            self._paused = value
+            if value:
+                self._status = "paused"
+            elif self._status == "paused":
+                self._status = "adjusting"
 
         @property
         def sensor_setpoint(self):
@@ -245,6 +247,7 @@ class SetpointController:
         self.actuator_instrument = actuator_instrument
         self.actuator_variable = actuator_variable
         self.spc_id = spc_id
+        self.disable_on_pause = True
 
         # Initialize PID controller
         self.pid = PID(
@@ -258,11 +261,16 @@ class SetpointController:
             topics=[
                 f"instruments/{sensor_instrument}/{sensor_variable}/setpoint",
                 f"instruments/{sensor_instrument}/{sensor_variable}/measurement",
+                f"ui/manual_control/instruments/{sensor_instrument}/{sensor_variable}/setpoint",
+                f"ui/manual_control/setpoint_controllers/{spc_id}/pause",
+                f"ui/manual_control/setpoint_controllers/{spc_id}/resume",
                 f"setpoint_controllers/{spc_id}/configure",
                 "controller/command/start",
                 "controller/event/end",
                 "controller/command/stop",
                 "controller/command/reset",
+                "controller/command/pause",
+                "controller/command/resume",
             ],
             broker_address=mqtt_host,
             user=mqtt_user,
@@ -288,7 +296,7 @@ class SetpointController:
 
         if msg.topic == f"setpoint_controllers/{spc.spc_id}/configure":
             for k, v in message.items():
-                if k not in ["enabled", "experiment_id", "pid"]:
+                if k not in ["experiment_id", "disable_on_pause", "pid"]:
                     error = (
                         f"Cannot configure spc parameter: {k}. Aborting configuration."
                     )
@@ -300,8 +308,8 @@ class SetpointController:
                     )
                     spc.publish_heartbeat()
                     return
-            enabled = message.get("enabled", None)
             experiment_id = message.get("experiment_id", None)
+            disable_on_pause = message.get("disable_on_pause", None)
             pid_config = message.get("pid", {})
             not_configurable = []
             for k, v in pid_config.items():
@@ -314,9 +322,11 @@ class SetpointController:
                     "error/setpoint_controller",
                     json.dumps({"code": "pid_configuration_error", "message": error}),
                 )
-            elif pid_config and spc.state.experiment_id is not None:
+            elif (
+                pid_config or disable_on_pause is not None
+            ) and spc.state.experiment_id is not None:
                 error = (
-                    "Cannot configure PID while experiment "
+                    "Cannot configure PID or disable_on_pause while experiment "
                     f"{spc.state.experiment_id} is running. Aborting configuration."
                 )
                 mqtt.MQTTPublisher.get_instance().publish(
@@ -324,20 +334,18 @@ class SetpointController:
                     json.dumps({"code": "pid_configuration_error", "message": error}),
                 )
             else:
-                if enabled is not None:
-                    if spc.state.enabled != enabled:
-                        print(f"SPC {"enabled" if enabled else "disabled"}.")
-                    spc.state.enabled = enabled
                 if experiment_id is not None:
                     spc.state.experiment_id = experiment_id
+                if disable_on_pause is not None:
+                    spc.disable_on_pause = disable_on_pause
                 for k, v in pid_config.items():
                     setattr(spc.pid, k, v)
             spc.publish_heartbeat()
             return
 
         if msg.topic == "controller/command/reset":
-            # Sent by the controller when it starts, or requested (e.g. from the UI): end any experiment,
-            # even if disabled, and go back to the default setpoints if enabled.
+            # Sent by the controller when it starts, or requested (e.g. from the UI): end any experiment
+            # (and its pause), and go back to the default setpoint.
             if spc.state.experiment_id is not None:
                 source = message.get("source", "unknown source")
                 error = (
@@ -353,48 +361,109 @@ class SetpointController:
                         json.dumps({"code": "experiment_reset", "message": error}),
                     )
             spc.state.experiment_id = None
-            if spc.state.enabled is True:
-                spc.state.sensor_setpoint = spc.default_setpoint
-                print(f"Reset. Moving to default setpoint: {spc.default_setpoint}")
+            spc.state.controller_paused = False
+            spc.state.paused = False
+            spc.pid.reset_time()
+            spc.state.sensor_setpoint = spc.default_setpoint
+            print(f"Reset. Moving to default setpoint: {spc.default_setpoint}")
             return
 
-        if spc.state.enabled is True:
-            if msg.topic.endswith("/setpoint"):
-                setpoint = message.get("value")
-                if spc.state.sensor_setpoint != setpoint:
-                    print(f"New setpoint received: {setpoint}.")
-                    spc.state.sensor_setpoint = setpoint
-            elif msg.topic.endswith("/measurement"):
-                spc.state.sensor_measurement = message.get("value")
-                if (
-                    spc.state.sensor_setpoint is not None
-                    and spc.state.sensor_measurement is not None
-                ):
-                    spc.state.status = "adjusting"
-                    spc.state.actuator_setpoint = spc.pid.step(
-                        spc.state.sensor_measurement, spc.state.sensor_setpoint
-                    )
-                    mqtt.MQTTPublisher.get_instance().publish(
-                        f"instruments/{spc.actuator_instrument}/{spc.actuator_variable}/setpoint",
-                        json.dumps({"value": spc.state.actuator_setpoint}),
-                    )
-            elif msg.topic == "controller/command/start":
-                spc.state.experiment_id = message["experiment_id"]
-                print(f"Experiment started: {spc.state.experiment_id}")
-            elif msg.topic in ["controller/event/end", "controller/command/stop"]:
-                exp_id = message.get("experiment_id")
-                if exp_id == spc.state.experiment_id:
-                    spc.state.sensor_setpoint = spc.default_setpoint
-                    spc.state.experiment_id = None
-                    print(
-                        f"Experiment ended: {exp_id}. "
-                        f"Moving to default setpoint: {spc.default_setpoint}"
-                    )
+        if msg.topic.startswith("ui/manual_control/instruments/"):
+            setpoint = message.get("value")
+            if spc.state.controller_paused:
+                print(f"Manual setpoint received: {setpoint}.")
+                spc.state.sensor_setpoint = setpoint
+            else:
+                print(
+                    f"WARNING: Received manual setpoint {setpoint}, but experiment "
+                    f"{spc.state.experiment_id} is not paused. "
+                    "Manual control is only allowed while paused. Ignoring..."
+                )
+        elif msg.topic.endswith("/setpoint"):
+            setpoint = message.get("value")
+            if spc.state.sensor_setpoint != setpoint:
+                print(f"New setpoint received: {setpoint}.")
+                spc.state.sensor_setpoint = setpoint
+        elif msg.topic.endswith("/measurement"):
+            spc.state.sensor_measurement = message.get("value")
+            if spc.state.paused:
+                # Back to paused if it was in error
+                spc.state.status = "paused"
+            elif (
+                spc.state.sensor_setpoint is not None
+                and spc.state.sensor_measurement is not None
+            ):
+                spc.state.status = "adjusting"
+                spc.state.actuator_setpoint = spc.pid.step(
+                    spc.state.sensor_measurement, spc.state.sensor_setpoint
+                )
+                mqtt.MQTTPublisher.get_instance().publish(
+                    f"instruments/{spc.actuator_instrument}/{spc.actuator_variable}/setpoint",
+                    json.dumps({"value": spc.state.actuator_setpoint}),
+                )
+        elif msg.topic == "controller/command/start":
+            spc.state.experiment_id = message["experiment_id"]
+            print(f"Experiment started: {spc.state.experiment_id}")
+        elif msg.topic in [
+            "controller/command/pause",
+            "controller/command/resume",
+            f"ui/manual_control/setpoint_controllers/{spc.spc_id}/pause",
+            f"ui/manual_control/setpoint_controllers/{spc.spc_id}/resume",
+        ]:
+            # Pausing or resuming the experiment, or this spc by hand while the experiment is paused
+            manual = msg.topic.startswith("ui/manual_control/")
+            exp_id = message.get("experiment_id")
+            if exp_id != spc.state.experiment_id:
+                print(
+                    f"Received {msg.topic} for experiment {exp_id}, "
+                    f"but current experiment is {spc.state.experiment_id}. Ignoring..."
+                )
+            elif manual and not spc.state.controller_paused:
+                print(
+                    f"WARNING: Received {msg.topic}, but experiment {exp_id} is not paused. "
+                    "Manual control is only allowed while paused. Ignoring..."
+                )
+            elif msg.topic.endswith("/pause"):
+                if not manual:
+                    spc.state.controller_paused = True
+                if manual or spc.disable_on_pause:
+                    if manual:
+                        print(f"Spc {spc.spc_id} paused through manual control.")
+                    else:
+                        print(f"Experiment {exp_id} paused, pausing spc {spc.spc_id}.")
+                    spc.state.paused = True
                 else:
                     print(
-                        f"Received end/stop for experiment {exp_id}, "
-                        f"but current experiment is {spc.state.experiment_id}. Ignoring..."
+                        f"Experiment {exp_id} paused, "
+                        f"spc {spc.spc_id} still active (disable_on_pause is false)."
                     )
+            else:
+                if not manual:
+                    spc.state.controller_paused = False
+                if spc.state.paused:
+                    if manual:
+                        print(f"Spc {spc.spc_id} activated through manual control.")
+                    else:
+                        print(f"Experiment {exp_id} resumed, spc {spc.spc_id} active.")
+                    spc.state.paused = False
+                    spc.pid.reset_time()
+        elif msg.topic in ["controller/event/end", "controller/command/stop"]:
+            exp_id = message.get("experiment_id")
+            if exp_id == spc.state.experiment_id:
+                spc.state.sensor_setpoint = spc.default_setpoint
+                spc.state.experiment_id = None
+                spc.state.controller_paused = False
+                spc.state.paused = False
+                spc.pid.reset_time()
+                print(
+                    f"Experiment ended: {exp_id}. "
+                    f"Moving to default setpoint: {spc.default_setpoint}"
+                )
+            else:
+                print(
+                    f"Received end/stop for experiment {exp_id}, "
+                    f"but current experiment is {spc.state.experiment_id}. Ignoring..."
+                )
 
     def start_heartbeat_loop(self):
         """Start the heartbeat loop to publish SPC status at regular intervals."""
@@ -408,6 +477,7 @@ class SetpointController:
         heartbeat["config"] = {
             "sensor": f"{self.sensor_instrument}/{self.sensor_variable}",
             "actuator": f"{self.actuator_instrument}/{self.actuator_variable}",
+            "disable_on_pause": self.disable_on_pause,
             "pid": self.pid.get_config(),
         }
         mqtt.MQTTPublisher.get_instance().publish(

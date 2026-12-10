@@ -53,6 +53,8 @@ services:
       SIMULATION_INPUTS: 'null'
       HEARTBEAT_INTERVAL: 1.0
       MAX_MISSED_HEARTBEATS: 3
+      ON_EXPERIMENT_FAILURE: "pause"
+      PAUSE_TIMEOUT: "600"
 
   transformer:
     <<: *python-instrument-template
@@ -72,6 +74,8 @@ services:
       SIMULATION_INPUTS: '{"power": {"max": 1000, "min": 0, "source": "furnace/temperature"}}'
       HEARTBEAT_INTERVAL: 1.0
       MAX_MISSED_HEARTBEATS: 3
+      ON_EXPERIMENT_FAILURE: "pause"
+      PAUSE_TIMEOUT: "600"
     devices:
       - "/dev/i2c-1:/dev/i2c-1"
     privileged: true
@@ -94,6 +98,8 @@ services:
       SIMULATION_INPUTS: 'null'
       HEARTBEAT_INTERVAL: 1.0
       MAX_MISSED_HEARTBEATS: 3
+      ON_EXPERIMENT_FAILURE: "pause"
+      PAUSE_TIMEOUT: "600"
     devices:
       - "/dev/ttyUSB0:/dev/ttyUSB0"
     privileged: true
@@ -116,6 +122,8 @@ services:
       SIMULATION_INPUTS: 'null'
       HEARTBEAT_INTERVAL: 1.0
       MAX_MISSED_HEARTBEATS: 3
+      ON_EXPERIMENT_FAILURE: "pause"
+      PAUSE_TIMEOUT: "600"
     devices:
       - "/dev/ttyUSB2:/dev/ttyUSB2"
     privileged: true

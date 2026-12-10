@@ -48,7 +48,7 @@ def on_message(client, msg, obj):
         mqtt.MQTTPublisher.get_instance().publish(
             "error/monitor", json.dumps({"code": "exception", "message": message})
         )
-        # Not raised, as MQTTClient would publish it on error/exception, which restarts the controller.
+        # Not raised, as MQTTClient would publish it again on error/mqtt.
 
 
 async def monitor():
@@ -58,7 +58,7 @@ async def monitor():
         broker_address=os.getenv("MQTT_HOST", "localhost"),
         user=os.getenv("MQTT_USER", "guest"),
         password=os.getenv("MQTT_PASS", "guest"),
-        connection_timeout=60,
+        keepalive=60,
     )
 
     # Create the MQTT client for subscription
@@ -69,7 +69,7 @@ async def monitor():
         broker_address=os.getenv("MQTT_HOST", "localhost"),
         user=os.getenv("MQTT_USER", "guest"),
         password=os.getenv("MQTT_PASS", "guest"),
-        connection_timeout=60,
+        keepalive=60,
     )
 
     # Keep running forever

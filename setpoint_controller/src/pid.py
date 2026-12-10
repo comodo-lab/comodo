@@ -115,6 +115,15 @@ class PID:
                 )
         return state
 
+    def reset_time(self):
+        """
+        Forgets when the last step was, so the next step is not integrated over the time since
+        (e.g. a pause, when the PID was not stepped). The integral and previous output are kept.
+        """
+        self.t = None
+        self.prev_t = None
+        self.dt = None
+
     def now(self):
         """Return the current time."""
         return t.time()

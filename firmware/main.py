@@ -26,11 +26,7 @@ async def measurement_tick(istate, variable_name, interval, ready_event):
             istate.status = "error"
         else:
             istate._can_measure = True
-            if istate.status == "error" and istate._can_set_setpoint:
-                if istate.instrument.config["experiment"].get("experiment_id") is None:
-                    istate.status = "awaiting_experiment"
-                else:
-                    istate.status = "running"
+            istate.recover_from_error()
         try:
             mqtt.MQTTPublisher.get_instance().publish(
                 f"instruments/{istate.instrument.config['INSTRUMENT_NAME']}/"

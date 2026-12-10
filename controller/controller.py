@@ -9,7 +9,11 @@ import yaml
 from utils import mqtt_clients as mqtt
 from utils import comodo_config
 
-from src.controller_helper import get_env_or_secret, recover_lost_experiment
+from src.controller_helper import (
+    get_env_or_secret,
+    recover_lost_experiment,
+    in_background,
+)
 from src.controller_state import cstate
 from src.on_watchdog_message import on_watchdog_message
 from src.on_watchdog_timer_message import on_wd_timer_message
@@ -17,6 +21,9 @@ from src.on_ui_message import on_ui_message
 from src.on_controller_message import c_idle
 from src.on_timer_message import on_timer_message
 from src.on_heartbeat_message import on_heartbeat_message
+
+# The UI's requests to the controller
+UI_TOPICS = ["ui/start", "ui/stop", "ui/pause", "ui/resume", "ui/reset"]
 
 
 def main():
@@ -26,7 +33,7 @@ def main():
         ["MQTT_HOST"],
         ["MQTT_USER"],
         ["MQTT_PASS", "MQTT_PASS_FILE"],
-        ["MQTT_CONNECTION_TIMEOUT"],
+        ["MQTT_KEEPALIVE"],
         ["INFLUX_BUCKET"],
         ["INFLUX_HOST"],
         ["INFLUX_ORG"],
@@ -43,7 +50,7 @@ def main():
     mqtt_host = os.getenv("MQTT_HOST", "rabbitmq")
     mqtt_user = os.getenv("MQTT_USER", None)
     mqtt_pass = get_env_or_secret("MQTT_PASS", "MQTT_PASS_FILE", None)
-    connection_timeout = os.getenv("MQTT_CONNECTION_TIMEOUT", 10)
+    keepalive = int(os.getenv("MQTT_KEEPALIVE", 10))
 
     # Load comodo.yaml
     config = comodo_config.ComodoConfig().load()
@@ -66,7 +73,7 @@ def main():
         broker_address=mqtt_host,
         user=mqtt_user,
         password=mqtt_pass,
-        connection_timeout=connection_timeout,
+        keepalive=keepalive,
     )
 
     # Load MQTT clients
@@ -83,27 +90,28 @@ def main():
         broker_address=mqtt_host,
         user=mqtt_user,
         password=mqtt_pass,
-        connection_timeout=connection_timeout,
+        keepalive=keepalive,
     )
     wd_timer = mqtt.MQTTClient(
         id="wd_timer",
-        callback=on_wd_timer_message,
+        # Its timer runs for as long as the controller does
+        callback=in_background(on_wd_timer_message),
         topics="watchdog/timer/command/start",
         obj=wdog_state,
         broker_address=mqtt_host,
         user=mqtt_user,
         password=mqtt_pass,
-        connection_timeout=connection_timeout,
+        keepalive=keepalive,
     )
     ui = mqtt.MQTTClient(
         id="ui",
         callback=on_ui_message,
-        topics="ui/#",
+        topics=UI_TOPICS,
         obj=state,
         broker_address=mqtt_host,
         user=mqtt_user,
         password=mqtt_pass,
-        connection_timeout=connection_timeout,
+        keepalive=keepalive,
     )
     controller = mqtt.MQTTClient(
         id="controller",
@@ -113,17 +121,18 @@ def main():
         broker_address=mqtt_host,
         user=mqtt_user,
         password=mqtt_pass,
-        connection_timeout=connection_timeout,
+        keepalive=keepalive,
     )
     timer = mqtt.MQTTClient(
         id="timer",
-        callback=on_timer_message,
+        # Its timers wait for the setpoint durations (and pauses)
+        callback=in_background(on_timer_message),
         topics="controller/timer/#",
         obj=state,
         broker_address=mqtt_host,
         user=mqtt_user,
         password=mqtt_pass,
-        connection_timeout=connection_timeout,
+        keepalive=keepalive,
     )
     heartbeat = mqtt.MQTTClient(
         id="heartbeat",
@@ -133,7 +142,7 @@ def main():
         broker_address=mqtt_host,
         user=mqtt_user,
         password=mqtt_pass,
-        connection_timeout=connection_timeout,
+        keepalive=keepalive,
     )
     # measurement = mqtt.MQTTClient("measurement", on_client_message, topics="measurement/#")
 
@@ -157,6 +166,7 @@ def main():
                 "controller/command/stop",
                 json.dumps({"experiment_id": state.experiment_id}),
             )
+        state.stop_timed_out_failure_pause()
         t.sleep(config.globals["heartbeat_interval"])
 
     print(f"Exiting...")

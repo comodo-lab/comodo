@@ -42,6 +42,9 @@ class InMemoryMessageBus:
         self.subscribers: dict[str, list] = {}  # pattern -> list of callbacks
         self.lock = threading.Lock()
         self.message_history: list[MockMessage] = []
+        # Threads delivering messages, so they can be waited for when closed
+        self.threads: list[threading.Thread] = []
+        self.closed = False
 
     def subscribe(self, topic_pattern: str, callback: callable):
         """
@@ -61,16 +64,33 @@ class InMemoryMessageBus:
             msg = payload
 
         with self.lock:
+            if self.closed:
+                return
             self.message_history.append(msg)
+            self.threads = [t for t in self.threads if t.is_alive()]
 
             # Notify all subscribers whose patterns match this topic
             for pattern, callbacks in self.subscribers.items():
                 if topic_matches_sub(pattern, topic):
                     for callback in callbacks:
                         # Call callback in a separate thread to simulate async behaviour
-                        threading.Thread(
+                        thread = threading.Thread(
                             target=callback, args=(topic, msg), daemon=True
-                        ).start()
+                        )
+                        thread.start()
+                        self.threads.append(thread)
+
+    def close(self, timeout: float = 1.0):
+        """
+        Stops delivering messages, and waits for the ones being delivered.
+        So message loops (e.g. sensor -> controller -> actuator -> sensor) don't outlive
+        their test, and publish after the mocks are removed, or into the next test's bus.
+        """
+        with self.lock:
+            self.closed = True
+            threads = self.threads.copy()
+        for thread in threads:
+            thread.join(timeout)
 
     def get_messages(self, topic: str = None, decoded=False) -> list[MockMessage]:
         """Get message history, optionally filtered by topic."""
@@ -227,6 +247,9 @@ def mqtt_mocks(message_bus):
             "publisher_class": mock_publisher_class,
             "publisher_instance": mock_publisher_instance,
         }
+
+        # Before the mocks are removed, so no message is delivered without them
+        message_bus.close()
 
 
 def parse_message_args(args):

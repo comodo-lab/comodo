@@ -12,6 +12,12 @@ class FirmwareWatchdog:
     If no valid heartbeats are received in MAX_MISSED_HEARTBEATS x HEARTBEAT_INTERVAL seconds,
     the watchdog triggers a safe stop.
 
+    With ON_EXPERIMENT_FAILURE set to pause, it pauses the experiment instead, and only safe stops
+    if the controller is still silent PAUSE_TIMEOUT + PAUSE_MARGIN seconds later
+    (the margin lets the controller's own pause timeout stop the experiment first, if it is still alive).
+    If the controller comes back meanwhile, the instrument stays paused, until the experiment is resumed or stopped.
+    Without an experiment, there is nothing to pause, so it safe stops.
+
     This is meant to handle network and controller failures, as the controller can then no longer stop the instrument.
 
     The watchdog is armed by the first heartbeat from the controller, so the firmware can run without a controller.
@@ -27,6 +33,8 @@ class FirmwareWatchdog:
     and disarms the watchdog until the next heartbeat, as if the firmware had just started.
     """
 
+    PAUSE_MARGIN = 10
+
     def __init__(self, istate):
         """
         Creates the watchdog's MQTT client.
@@ -41,8 +49,11 @@ class FirmwareWatchdog:
         config = istate.instrument.config
         self.interval = config["HEARTBEAT_INTERVAL"]
         self.timeout = config["MAX_MISSED_HEARTBEATS"] * config["HEARTBEAT_INTERVAL"]
+        self.pauses = config["ON_EXPERIMENT_FAILURE"] == "pause"
+        self.pause_timeout = config["PAUSE_TIMEOUT"]
         # Not armed until the controller is first heard from
         self.last_contact = None
+        self.paused_by_watchdog = False
         self._stopped = threading.Event()
         self._thread = threading.Thread(target=self.run, daemon=True)
         self.client = mqtt.MQTTClient(
@@ -52,7 +63,7 @@ class FirmwareWatchdog:
             broker_address=config["MQTT_HOST"],
             user=config["MQTT_USER"],
             password=config["MQTT_PASS"],
-            connection_timeout=60,
+            keepalive=60,
         )
 
     def start(self):
@@ -76,16 +87,45 @@ class FirmwareWatchdog:
 
     def check(self):
         """
-        Checks if the controller heartbeat is actively being heard,
-        or triggers a safe stop if it hasn't (once armed).
+        Checks if the controller heartbeat is actively being heard.
+        If not, triggers a safe stop or a pause.
         """
         if self.last_contact is None or self.istate.status == "safe_stop":
             return
         silence = time.monotonic() - self.last_contact
-        if silence > self.timeout:
+        if silence <= self.timeout:
+            return
+        reason = f"No valid heartbeats from the controller for more than {self.timeout:.1f}s."
+        experiment_id = self.istate.instrument.config["experiment"].get("experiment_id")
+        if not self.pauses or experiment_id is None:
+            self.istate.safe_stop(reason)
+        elif silence > self.timeout + self.pause_timeout + self.PAUSE_MARGIN:
             self.istate.safe_stop(
-                f"No valid heartbeats from the controller for more than {self.timeout:.1f}s."
+                f"{reason} Paused for more than {self.pause_timeout + self.PAUSE_MARGIN:.1f}s."
             )
+        elif not self.paused_by_watchdog:
+            self.pause(reason, experiment_id)
+
+    def pause(self, reason, experiment_id):
+        """
+        Pauses the experiment if the controller is lost.
+        It is printed, and published if possible, as the broker may not be reachable.
+        """
+        self.paused_by_watchdog = True
+        self.istate.pause()
+        name = self.istate.instrument.config["INSTRUMENT_NAME"]
+        message = (
+            f"[{name}] {reason} Experiment {experiment_id} paused, "
+            f"safe stop in {self.pause_timeout + self.PAUSE_MARGIN:.1f}s unless the controller is back."
+        )
+        print(f"ERROR: {message}")
+        try:
+            mqtt.MQTTPublisher.get_instance().publish(
+                "error/instrument",
+                json.dumps({"code": "controller_lost", "message": message}),
+            )
+        except mqtt.MQTTMessageError as e:
+            print(f"WARNING: Could not publish the pause: {e}")
 
     def on_message(self, _client, msg, _obj=None):
         """
@@ -114,6 +154,12 @@ class FirmwareWatchdog:
         hb_exp_id = heartbeat["config"].get("experiment_id")
         if inst_exp_id is None or hb_exp_id == inst_exp_id:
             self.last_contact = time.monotonic()
+            if self.paused_by_watchdog:
+                self.paused_by_watchdog = False
+                print(
+                    f"{self.istate.instrument.config['INSTRUMENT_NAME']} heard from the controller again. "
+                    "Staying paused until the experiment is resumed."
+                )
 
     def on_reset(self, msg):
         """
@@ -124,6 +170,7 @@ class FirmwareWatchdog:
         (e.g. the controller restarted mid-experiment), unless it was requested from the UI.
         """
         self.last_contact = None
+        self.paused_by_watchdog = False
         inst_exp_id = self.istate.instrument.config["experiment"].get("experiment_id")
         source = msg.get("source", "unknown source")
         name = self.istate.instrument.config["INSTRUMENT_NAME"]

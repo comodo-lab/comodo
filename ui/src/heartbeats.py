@@ -88,6 +88,44 @@ def controller_state(data):
     return (state.get("status"), config.get("experiment_id"))
 
 
+def spc_state(data, spc_id):
+    """The state in the setpoint controller's recent heartbeat, or None if it has none."""
+    topic = spc_topic(spc_id)
+    heartbeat = (data or {}).get("heartbeats", {}).get(topic)
+    if heartbeat is None or topic in data.get("stale", []):
+        return None
+    return heartbeat["payload"].get("state", {})
+
+
+def spc_status(data, spc_id):
+    """The status in the setpoint controller's recent heartbeat, or None if it has none."""
+    return (spc_state(data, spc_id) or {}).get("status")
+
+
+def spc_regulating(data, spc_id):
+    """
+    Whether the setpoint controller is driving its actuator: it has a recent heartbeat, and isn't paused.
+    """
+    return spc_status(data, spc_id) not in (None, "paused")
+
+
+def experiment_paused(data):
+    """
+    Whether the experiment is paused, from the controller's latest heartbeat,
+    or if it has none (e.g. it is down), from the instruments' (any of them paused),
+    so manual control is still possible without the controller.
+    """
+    current = controller_state(data)
+    if current is not None:
+        return current[0] == "paused"
+    stale = (data or {}).get("stale", [])
+    return any(
+        heartbeat["payload"].get("state", {}).get("status") == "paused"
+        for topic, heartbeat in (data or {}).get("heartbeats", {}).items()
+        if topic.startswith("instruments/") and topic not in stale
+    )
+
+
 def start(config, id, **mqtt_kwargs):
     """
     Subscribes to the heartbeats of the controller, instruments and

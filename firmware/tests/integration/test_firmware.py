@@ -71,9 +71,28 @@ def fast_firmware_env(firmware_env, monkeypatch):
         "HEARTBEAT_INTERVAL": "0.01",
         # A 0.5s timeout: validating each controller heartbeat takes up to ~80ms under coverage
         "MAX_MISSED_HEARTBEATS": "50",
+        "ON_EXPERIMENT_FAILURE": "stop",
+        "PAUSE_TIMEOUT": "",
     }
     for key, value in env.items():
         monkeypatch.setenv(key, str(value))
+    return env
+
+
+@pytest.fixture
+def pausing_firmware_env(fast_firmware_env, monkeypatch):
+    """
+    As fast_firmware_env, but pauses if the controller is lost, safe stopping 0.5s later
+    (PAUSE_TIMEOUT + PAUSE_MARGIN) if it doesn't come back.
+    """
+    env = {
+        **fast_firmware_env,
+        "ON_EXPERIMENT_FAILURE": "pause",
+        "PAUSE_TIMEOUT": "0.3",
+    }
+    for key, value in env.items():
+        monkeypatch.setenv(key, str(value))
+    monkeypatch.setattr(src.watchdog.FirmwareWatchdog, "PAUSE_MARGIN", 0.2)
     return env
 
 
@@ -522,3 +541,107 @@ def test_create_instrument_for_all_instrument_subclasses(firmware_plugin):
             assert (
                 previous_error < 1e-2
             ), f"Simulated '{variable}' measurement should reach its setpoint"
+
+
+@pytest.mark.asyncio
+async def test_pause_when_controller_dies_then_safe_stop(
+    message_bus, watchdogs, pausing_firmware_env
+):
+    """
+    With ON_EXPERIMENT_FAILURE set to pause, the controller stops sending heartbeats mid-experiment:
+    the instrument pauses, holding its setpoints, and safe stops if the controller doesn't come back.
+    """
+    env = pausing_firmware_env
+    name = env["INSTRUMENT_NAME"]
+    default_setpoints = json.loads(env["DEFAULT_SETPOINTS"])
+    safe_setpoints = {**default_setpoints, **json.loads(env["SAFE_STOP_SETPOINTS"])}
+    controller = {"experiment_id": None}
+    controller_task = asyncio.create_task(fake_controller(message_bus, controller, 0.1))
+    firmware_task = asyncio.create_task(main.start_instrument())
+    try:
+        await start_experiment(message_bus, controller, watchdogs, env, "e-123")
+
+        # The controller dies
+        controller_task.cancel()
+        await wait_for_message(
+            message_bus,
+            f"instruments/{name}/heartbeat",
+            heartbeat_matches(
+                "paused",
+                default_setpoints,
+                expected_config(env, {"experiment_id": "e-123"}),
+            ),
+            timeout=2,
+        )
+        await wait_for_message(
+            message_bus,
+            f"instruments/{name}/heartbeat",
+            heartbeat_matches("safe_stop", safe_setpoints, expected_config(env)),
+            timeout=2,
+        )
+        errors = [
+            json.loads(m.payload) for m in message_bus.get_messages("error/instrument")
+        ]
+        assert [e["code"] for e in errors] == ["controller_lost", "safe_stop"]
+    finally:
+        firmware_task.cancel()
+        controller_task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await firmware_task
+
+
+@pytest.mark.asyncio
+async def test_paused_until_resumed_when_controller_comes_back(
+    message_bus, watchdogs, pausing_firmware_env
+):
+    """
+    With ON_EXPERIMENT_FAILURE set to pause, the controller goes silent mid-experiment, and comes back:
+    the instrument stays paused (without safe stopping), until the experiment is resumed.
+    """
+    env = pausing_firmware_env
+    name = env["INSTRUMENT_NAME"]
+    default_setpoints = json.loads(env["DEFAULT_SETPOINTS"])
+    config = expected_config(env, {"experiment_id": "e-123"})
+    controller = {"experiment_id": None}
+    controller_task = asyncio.create_task(fake_controller(message_bus, controller, 0.1))
+    firmware_task = asyncio.create_task(main.start_instrument())
+    try:
+        await start_experiment(message_bus, controller, watchdogs, env, "e-123")
+
+        # The controller goes silent, and comes back once the instrument is paused
+        controller_task.cancel()
+        await wait_for_message(
+            message_bus,
+            f"instruments/{name}/heartbeat",
+            heartbeat_matches("paused", default_setpoints, config),
+            timeout=2,
+        )
+        controller_task = asyncio.create_task(
+            fake_controller(message_bus, controller, 0.1)
+        )
+        # Longer than it would have taken to safe stop
+        await asyncio.sleep(1.5)
+        await wait_for_message(
+            message_bus,
+            f"instruments/{name}/heartbeat",
+            heartbeat_matches("paused", default_setpoints, config),
+        )
+        errors = [
+            json.loads(m.payload) for m in message_bus.get_messages("error/instrument")
+        ]
+        assert [e["code"] for e in errors] == ["controller_lost"]
+
+        message_bus.publish(
+            "controller/command/resume",
+            json.dumps({"experiment_id": "e-123", "source": "ui"}),
+        )
+        await wait_for_message(
+            message_bus,
+            f"instruments/{name}/heartbeat",
+            heartbeat_matches("running", default_setpoints, config),
+        )
+    finally:
+        firmware_task.cancel()
+        controller_task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await firmware_task

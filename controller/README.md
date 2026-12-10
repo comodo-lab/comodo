@@ -22,6 +22,7 @@ A normal flow of an experiment is as follows:
   and waits until their heartbeats confirm they are configured and running.
 - The experiment is then run: the controller sends setpoints to the instruments at regular intervals (the experiment's resolution).
 - The controller monitors the experiment through the heartbeats of the instruments and setpoint controllers.
+- The experiment can be paused and resumed from the UI.
 - When the experiment is finished, the controller saves the experiment data and reverts to an idle state.
 
 ## Graphical representation
@@ -42,6 +43,7 @@ flowchart TB
       A(Awaiting instruments)
       Rd(Ready)
       Rg(Running)
+      P(Paused)
       Stp[Stopping]
 
     %% Helper clients
@@ -72,8 +74,16 @@ flowchart TB
       Rg  ==>  |controller/event/end| Stp
       Stp ==>  I
 
+    %% Pause
+      UI  -.-> |controller/command/pause| Rg
+      H   -.-> |failure, with pause: controller/command/pause| Rg
+      Rg  -.-> P
+      UI  -.-> |controller/command/resume| P
+      P   -.-> Rg
+
     %% Stop and errors
       UI  -.-> |controller/command/stop| Stp
+      P   -.-> |controller/command/stop| Stp
       V   -.-> |error/validator| I
       A   -.-> |timeout: error/controller| Stp
       H   -.-> |bad heartbeat: error/...| Stp
@@ -101,9 +111,19 @@ The controller can be in one of the following states:
   If they are not ready within `global.instrument_setup.wait` seconds (from `comodo.yaml`), the timer publishes an error and stops the experiment.
 - **Ready**: The controller is ready to start the experiment.
   It updates the state to "running", and triggers the experiment with a `controller/command/run` message.
-- **Running**: For each `controller/command/run` message, the controller publishes the next setpoint to each instrument (`instruments/<name>/<variable>/setpoint`),
-  and starts a timer for the setpoint's duration. When the timer is done, it publishes the next `controller/command/run`.
+- **Running**: For each `controller/command/run` message, the controller starts a timer for the next setpoint's duration,
+  and publishes the setpoint to each instrument (`instruments/<name>/<variable>/setpoint`).
+  The timer is started first, so the timeline carries on even if publishing a setpoint fails. When the timer is done, it publishes the next `controller/command/run`.
   When there are no more setpoints, the controller publishes a `controller/event/end` message.
+  A `controller/command/pause` message (with the experiment id, and its `source`) pauses the experiment.
+- **Paused**: The experiment's timeline is held: the setpoint timer stops counting, so no new setpoints are sent,
+  and the instruments, which also listen to `controller/command/pause`, hold in place.
+  Instruments are not checked against their setpoints (see [stopping and errors](#stopping-and-errors)), as they may be off them
+  on purpose (e.g. set by hand) or being fixed.
+  A `controller/command/resume` message carries on from where it was paused, so the rest of the timeline is shifted by the pause,
+  and the instruments' counts of bad states start afresh. A `controller/command/stop` message stops it, as when running.
+  A pause after a failure (`"source": "controller"`, see [stopping and errors](#stopping-and-errors)) is stopped
+  if it isn't resumed within `pause_timeout` seconds. A pause from the UI never times out.
 - **Stopping**: The controller saves the [experiment data](#experiment-data), and then resets to the "idle" state.
 
 Most of the state machine logic is implemented in [`on_controller_message.py`](src/on_controller_message.py).
@@ -112,19 +132,34 @@ Several callback functions are implemented for the controller, and switched as i
 ### Stopping and errors
 - The experiment can be stopped at any point, except when the controller is idle, with a `controller/command/stop` message containing the experiment id.
 - If an instrument or setpoint controller reports a configuration that does not match the live configuration, the controller publishes an error and stops the experiment.
+  This is not checked while the experiment is paused (e.g. while an instrument is being fixed), only once it is resumed.
 - If an instrument stays in a bad state, or takes too long to reach its setpoint, the controller moves to the "error" state
   (see `global.experiment_monitoring` in `comodo.yaml`). While in the "error" state, it publishes a `controller/command/stop` message with every heartbeat.
+  This is not checked while the experiment is paused.
+- If an instrument reports `paused` while the experiment is running,
+  the controller publishes an error (`code` `instrument_paused`) and stops/pauses the whole experiment.
 - If a state callback raises an unexpected exception, the controller moves to the "error" state, and stops the experiment if it had started.
+  The exception is published on `error/mqtt`, and the controller carries on (it isn't restarted).
+
+With `global.experiment_monitoring.on_experiment_failure: pause` in `comodo.yaml`,
+these failures pause a running experiment instead of stopping it, so someone can fix the problem and resume it.
+The error is still published, and the controller publishes `controller/command/pause` with `"source": "controller"`.
+If the experiment isn't resumed within `pause_timeout` seconds, the controller publishes an error and stops it.
+- An experiment that hasn't started running yet (e.g. awaiting instruments) is still stopped.
+- An experiment already paused (from the UI, or after an earlier failure) stays paused, and keeps its timeout (none if paused from the UI).
 
 All errors are published on `error/<source>` topics, and shown in the UI's log.
 
 ## Helper clients
 
 There are a few helper clients to the controller, each listening to its own topics:
-- The **ui** client listens to `ui/#`.
+- The **ui** client listens to `ui/start`, `ui/stop`, `ui/pause`, `ui/resume` and `ui/reset`
+  (not `ui/#`, as the UI's manual control setpoints, on `ui/manual_control/#`, go straight to the instruments and setpoint controllers).
   - When it receives a `ui/start` message, and the controller is idle, it saves the experiment to a temporary file
     and sends a `controller/command/validate` message, to trigger the controller.
   - When it receives a `ui/stop` message with the current experiment id, it sends a `controller/command/stop` message.
+  - When it receives a `ui/pause` (or `ui/resume`) message with the current experiment id, and the controller is running (or paused),
+    it sends a `controller/command/pause` (or `controller/command/resume`) message, with `"source": "ui"`.
   - When it receives a `ui/reset` message, and the controller is idle, it sends a `controller/command/reset` message (with `"source": "ui"`).
 - The **timer** client listens to `controller/timer/#`. It offloads waiting from the controller, so that it can still respond to messages.
   It is used to wait for the instruments to be ready, and for each setpoint's duration.
@@ -198,6 +233,7 @@ Experiments are saved in the `data/` folder (mounted from `controller/data/`):
     - `history.csv`: Every value of every message, in time order, to explore what happened.
       Columns: `time`, `topic`, `field` (nested keys joined by `_`, e.g. `state_status`) and `value`.
     - `data.csv`: The measurements and setpoints of every variable, as recorded, to plot them.
+      Setpoints set by hand from the UI (`ui/manual_control/...`) are in the same columns as the experiment's.
       Columns: `time`, `elapsed_s` (seconds since the start), and for each variable `<instrument>/<variable>` (its measurements)
       and `<instrument>/<variable>_setpoint` (its setpoints, if it has any).
       Values recorded at the same time share a row, and the other columns are left empty.
@@ -215,7 +251,7 @@ Regardless of the data export outcome, the experiment message is moved to `DYY-X
 ## Configuration
 The controller reads `comodo.yaml` from `/app/comodo.yaml`, and the following environment variables:
 - `MQTT_HOST`, `MQTT_USER` and `MQTT_PASS` (or `MQTT_PASS_FILE`): The MQTT broker and its credentials.
-- `MQTT_CONNECTION_TIMEOUT`: [optional] Time in seconds to wait for the broker. Defaults to 10.
+- `MQTT_KEEPALIVE`: [optional] Seconds between the keepalive pings of the controller's MQTT clients. The broker drops a client after about 1.5 times as long without hearing from it. Defaults to 10.
 - `INFLUX_HOST`, `INFLUX_ORG`, `INFLUX_BUCKET` and `INFLUX_TOKEN` (or `INFLUX_TOKEN_FILE`): The InfluxDB instance, used to save the experiment data.
 
 These are set by the core stack's [`compose/core.yaml`](../compose/core.yaml) from the `compose/.env` file.
