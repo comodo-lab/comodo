@@ -1,5 +1,5 @@
 ---
-title: 'comodo: A Python framework for experiment control and automation'
+title: '**`comodo`**: A Python framework for experiment control and automation'
 tags:
   - experiments
   - automation
@@ -111,6 +111,7 @@ The word **`comodo`** literally translates from spanish to "comfortable".
 Trying to be true to the word, the stack is designed to be simple, modular, extensible, transparent, robust and easy to deploy.
 
 An experiment automated with **`comodo`** will usually consist of the following components:
+
 - A central configuration file, which defines the experiment.
 - A series of instruments that interface with the physical world, collecting data and/or executing the actual experiment.
 - A controller, which is responsible for orchestrating experiments.
