@@ -38,7 +38,7 @@ publisher = MQTTPublisher.get_instance(
     broker_address=os.getenv("MQTT_HOST"),
     user=os.getenv("MQTT_USER"),
     password=os.getenv("MQTT_PASS"),
-    connection_timeout=5,
+    keepalive=5,
 )
 
 
@@ -78,7 +78,7 @@ hb.start(
     broker_address=os.getenv("MQTT_HOST"),
     user=os.getenv("MQTT_USER"),
     password=os.getenv("MQTT_PASS"),
-    connection_timeout=5,
+    keepalive=5,
 )
 
 # Listen to errors published by any component and experiment lifecycle messages
@@ -87,7 +87,7 @@ lb.start(
     broker_address=os.getenv("MQTT_HOST"),
     user=os.getenv("MQTT_USER"),
     password=os.getenv("MQTT_PASS"),
-    connection_timeout=5,
+    keepalive=5,
 )
 
 

@@ -53,26 +53,30 @@ In the topics below, `SENSOR` and `ACTUATOR` are `instrument_name/variable_name`
 
 The controller subscribes to the following MQTT topics:
 - `instruments/SENSOR/setpoint`: The desired setpoint for the external sensor (sent by the experiment controller).
+- `ui/manual_control/instruments/SENSOR/setpoint`: A setpoint for the external sensor set by hand from the UI, only used while the experiment is paused.
+- `ui/manual_control/setpoint_controllers/SPC_ID/pause` and `.../resume`: `{"experiment_id": ...}`, to pause or activate the controller from the UI while that experiment is paused.
 - `instruments/SENSOR/measurement`: The current measurements from the external sensor.
 - `setpoint_controllers/SPC_ID/configure`: Live configuration, with any of:
-  - `enabled`: `true` or `false`, to enable or disable the controller.
   - `experiment_id`: The id of the current experiment.
+  - `disable_on_pause`: `true` (default) or `false`, whether to stop regulating while the experiment is paused.
+    It cannot be changed while an experiment is running.
   - `pid`: Any of the PID parameters `k_p`, `k_i`, `k_d`, `k_aw`, `k_df`, `min`, `max` and `max_rate`.
     PID parameters cannot be changed while an experiment is running.
 
   If any key is not configurable, the whole configuration is rejected and an error is published.
 - `controller/command/start`: To store the id of the experiment that is starting.
 - `controller/event/end` and `controller/command/stop`: To end the current experiment.
-- `controller/command/reset`: Sent by the controller when it starts, or when asked by the UI. Ends any experiment (with a warning, as the controller lost it),
-  even if disabled, and goes back to the default setpoint (if enabled).
+- `controller/command/pause` and `controller/command/resume`: To pause and resume the current experiment.
+- `controller/command/reset`: Sent by the controller when it starts, or when asked by the UI. Ends any experiment (with a warning, as the controller lost it)
+  and its pause, and goes back to the default setpoint.
 
 And publishes to:
 - `instruments/ACTUATOR/setpoint`: The computed control signal (the saturated output) for the target actuator.
 - `setpoint_controllers/SPC_ID/heartbeat`: Every `HEARTBEAT_INTERVAL` seconds, and after every configuration message, with:
-  - `state`: The `status`, whether it is `enabled`, the latest `sensor_measurement`, the latest `actuator_setpoint`, and the `experiment_id`.
+  - `state`: The `status`, the latest `sensor_measurement`, the latest `actuator_setpoint`, and the `experiment_id`.
   - `setpoints`: The current `sensor_setpoint`.
-  - `config`: The `sensor`, `actuator`, and current `pid` parameters.
-    The experiment controller compares these with the experiment's live configuration, and stops the experiment if they don't match.
+  - `config`: The `sensor`, `actuator`, `disable_on_pause`, and current `pid` parameters.
+    The experiment controller compares the PID parameters and `disable_on_pause` with the experiment's live configuration, and stops the experiment if they don't match.
 - `error/setpoint_controller`: If a message is invalid, a configuration is rejected, or a reset ends its experiment (`code` `experiment_reset`), unless requested from the UI (e.g. the controller restarted mid-experiment).
 
 ## Behaviour
@@ -81,9 +85,17 @@ And publishes to:
   and the status is set to `adjusting`. So the control loop runs at the sensor's measurement interval.
 - When a new setpoint for the external sensor is received, it is used from the next measurement on.
 - When an experiment ends or is stopped, the sensor's setpoint goes back to `DEFAULT_SETPOINT`, and the controller keeps running.
-- When disabled (`"enabled": false`), the controller ignores setpoints, measurements and experiment messages, and does not publish any actuator setpoint.
-  Its status is set to `idle`, and its sensor setpoint is cleared until it is enabled again and a new setpoint is received.
-- If an invalid message is received, the status is set to `error`, until the next measurement is processed.
+- When its experiment is paused (and `disable_on_pause` is `true`), the controller stops publishing the actuator's setpoint, and its status is set to `paused`.
+  With `disable_on_pause` set to `false`, it keeps regulating as if the experiment wasn't paused.
+  It keeps recording the sensor's measurements and setpoints, but does not publish, so the actuators stay put.
+  When resumed, the PID carries on from where it was, without integrating the time it was paused, and the status goes back to `adjusting`.
+  Ending, stopping or resetting the experiment also ends the pause.
+- While its experiment is paused (whether the controller itself is or not), the sensor's setpoint can be set by hand (`ui/manual_control/instruments/SENSOR/setpoint`).
+  It can also be paused or activated from the UI (`ui/manual_control/setpoint_controllers/SPC_ID/pause` and `.../resume`).
+  This allows for manual control using the spc, or setting the actuator directly.
+  Resuming the experiment activates it, whether it was paused with the experiment or by hand.
+  While the experiment isn't paused, manual setpoints and pauses are ignored with a warning.
+- If an invalid message is received, the status is set to `error`, until the next measurement is processed (back to `paused` if paused).
 
 ## Operation
 It uses the *setpoint* of the defined `external_sensor`, as well as its *measurements* to compute the *error* $e(t)$.

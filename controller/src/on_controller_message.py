@@ -1,5 +1,6 @@
 import functools
 import json
+import time as t
 from datetime import datetime
 
 from utils import mqtt_clients as mqtt
@@ -8,6 +9,7 @@ from utils import mqtt_validator as mqtt_val
 
 from src.controller_helper import (
     assign_serial_id,
+    experiment_id_matches,
     clear_running_experiment,
     dump_database_for_experiment,
     save_running_experiment,
@@ -22,6 +24,8 @@ def recover_on_exception(state_callback):
     controller to the error state, stops the instruments if the experiment had started,
     resets it, and returns to idle, then re-raises so the generic MQTT wrapper still
     logs and publishes the error.
+    If failures pause the experiment (on_experiment_failure: pause), a running or paused experiment
+    is paused instead (the next setpoint's timer is started first in c_running, so the timeline carries on once resumed).
     """
 
     @functools.wraps(state_callback)
@@ -37,6 +41,8 @@ def recover_on_exception(state_callback):
             print(
                 f"Recovering controller from exception in state '{crashed_status}' during experiment '{experiment_id}'..."
             )
+            if experiment_id and obj.pause_after_failure():
+                raise
             # Publish stop signal if experiment had started and did not already try to stop normally.
             obj.status = "error"
             if (
@@ -235,10 +241,24 @@ def c_running(client, msg, obj):
 
     If there are no more setpoints, the controller updates its state and callback to "stopping",
     and publishes a message to end the experiment.
+
+    On a "controller/command/pause" message, it pauses the experiment (see c_paused).
     """
     if msg.topic != "controller/command/run":
         if msg.topic == "controller/command/stop":
             c_stopping(client, msg, obj)
+        elif msg.topic == "controller/command/pause":
+            if experiment_id_matches(msg, obj):
+                source = json.loads(msg.payload).get("source")
+                # Only times out pause if experiment paused by the controller (after a failure), not from the UI
+                obj.failure_paused_at = t.time() if source == "controller" else None
+                obj.status = "paused"
+                client.callback = c_paused
+                print(f"Experiment {obj.experiment_id} paused by the {source}.")
+                if obj.failure_paused_at is not None:
+                    print(
+                        f"It will be stopped unless resumed within {obj.config.globals['pause_timeout']}s."
+                    )
         elif msg.topic.startswith("controller/command/"):
             pub_err.incompatible_controller_status(obj, msg)
         return
@@ -260,14 +280,6 @@ def c_running(client, msg, obj):
     next_setpoint = obj.setpoints.pop(0)
     obj.current_setpoint = next_setpoint
     print(f"Next setpoint: {next_setpoint}")
-    for column_name, value in next_setpoint.items():
-        if column_name == "duration":
-            continue
-        instrument, variable = column_name.split("/", 1)
-        mqtt.MQTTPublisher.get_instance().publish(
-            f"instruments/{instrument}/{variable}/setpoint",
-            json.dumps({"value": value}),
-        )
     mqtt.MQTTPublisher.get_instance().publish(
         "controller/timer/command/start",
         json.dumps(
@@ -278,6 +290,55 @@ def c_running(client, msg, obj):
             }
         ),
     )
+    for column_name, value in next_setpoint.items():
+        if column_name == "duration":
+            continue
+        instrument, variable = column_name.split("/", 1)
+        mqtt.MQTTPublisher.get_instance().publish(
+            f"instruments/{instrument}/{variable}/setpoint",
+            json.dumps({"value": value}),
+        )
+
+
+@recover_on_exception
+def c_paused(client, msg, obj):
+    """
+    Callback for the controller when the experiment is paused.
+
+    The timeline is held: the setpoint timer stops counting (see on_timer_message), so no new setpoints are sent.
+    While paused, instruments are not checked against their setpoints.
+
+    It expects a "controller/command/resume" message, which resumes the experiment where it was paused,
+    with the instruments' bad counts cleared, or a "controller/command/stop" message, which stops it.
+    A pause started by the controller (after a failure) times out (see cstate.stop_timed_out_failure_pause).
+    """
+    if msg.topic == "controller/command/stop":
+        c_stopping(client, msg, obj)
+    elif msg.topic == "controller/command/pause":
+        print(f"Experiment {obj.experiment_id} already paused.")
+    elif msg.topic == "controller/command/resume":
+        if experiment_id_matches(msg, obj):
+            obj.reset_bad_instrument_counts()
+            obj.failure_paused_at = None
+            obj.status = "running"
+            client.callback = c_running
+            print(f"Experiment {obj.experiment_id} resumed.")
+    elif msg.topic == "controller/command/run":
+        # Deals with race condition: the setpoint's time ran out just before the pause was handled.
+        # Restarts setpoint timer with no time left: it only counts while running, so it holds until resumed.
+        # Once resumed, timer immediately sends controller/command/run, which continues experiment where it left off.
+        mqtt.MQTTPublisher.get_instance().publish(
+            "controller/timer/command/start",
+            json.dumps(
+                {
+                    "source": "setpoint",
+                    "experiment_id": obj.experiment_id,
+                    "duration": 0,
+                }
+            ),
+        )
+    elif msg.topic.startswith("controller/command/"):
+        pub_err.incompatible_controller_status(obj, msg)
 
 
 @recover_on_exception
@@ -302,31 +363,25 @@ def c_stopping(client, msg, obj):
         ):
             pub_err.incompatible_controller_status(obj, msg)
         return
-    try:
-        message = mqtt_val.validate_message(msg.topic, msg.payload)
-    except mqtt_val.MQTTValidationException as e:
-        pub_err.message_validation(e)
+    if not experiment_id_matches(msg, obj):
         return
-    if message.get("experiment_id") == obj.experiment_id:
-        if obj.status == "stopping":
-            # Already stopping (e.g. stopped after it finished), until its database is dumped
+    if obj.status == "stopping":
+        # Already stopping (e.g. stopped after it finished), until its database is dumped
+        return
+    obj.status = "stopping"
+    client.callback = c_stopping
+    uid = obj.experiment_id
+    stop_reason = (
+        "was stopped" if msg.topic == "controller/command/stop" else "finished"
+    )
+
+    def reset_once_dumped():
+        # Unless the controller was already reset (e.g. by an exception) and moved on
+        if obj.experiment_id != uid:
             return
-        obj.status = "stopping"
-        client.callback = c_stopping
-        uid = obj.experiment_id
-        stop_reason = (
-            "was stopped" if msg.topic == "controller/command/stop" else "finished"
-        )
+        obj.reset()
+        client.callback = c_idle
+        print(f"Experiment {uid} {stop_reason} and the controller has been reset.")
 
-        def reset_once_dumped():
-            # Unless the controller was already reset (e.g. by an exception) and moved on
-            if obj.experiment_id != uid:
-                return
-            obj.reset()
-            client.callback = c_idle
-            print(f"Experiment {uid} {stop_reason} and the controller has been reset.")
-
-        # In the background, so the controller keeps sending its heartbeats meanwhile
-        dump_database_for_experiment(obj, on_done=reset_once_dumped)
-    else:
-        pub_err.incompatible_uid(obj, msg, message.get("experiment_id"), "controller")
+    # In the background, so the controller keeps sending its heartbeats meanwhile
+    dump_database_for_experiment(obj, on_done=reset_once_dumped)

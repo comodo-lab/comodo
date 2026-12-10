@@ -43,6 +43,10 @@ The expected environment variables are:
 - `HEARTBEAT_INTERVAL`: The interval, in seconds, at which the firmware publishes its heartbeat.
 - `MAX_MISSED_HEARTBEATS`: The number of controller heartbeats that can be missed before the instrument [safe stops](#safe-stop). Defaults to 3.
   Set from `global.experiment_monitoring.max_missed_heartbeats` in `comodo.yaml`.
+- `ON_EXPERIMENT_FAILURE`: `stop` (default) or `pause`, to determine what the instrument should do when an experiment fails.
+  Set from `global.experiment_monitoring.on_experiment_failure` in `comodo.yaml`.
+- `PAUSE_TIMEOUT`: seconds a failure pause may last (empty unless experiment failure is set to `pause`)
+  Set from `global.experiment_monitoring.pause_timeout` in `comodo.yaml`.
 
 ### Experiment's live configuration
 Further configuration can be set for each instrument via the `instruments/{name}/configure` topic.
@@ -165,8 +169,13 @@ When an experiment is started (`controller/command/start`), the instrument store
 The instrument will continue to take measurements and set setpoints.
 When an experiment ends or is stopped (`controller/event/end` or `controller/command/stop`), the instrument goes back to its default setpoints,
 clears the experiment id, and the status is set back to `awaiting_experiment`.
+While running, the experiment can be paused (`controller/command/pause`), and the status is set to `paused`:
+the instrument holds its setpoints, but still accepts new ones, until it is resumed (`controller/command/resume`),
+ended, stopped or reset.
+Manual control setpoints from the UI (`ui/manual_control/instruments/<instrument_name>/<variable>/setpoint`) are only set while paused,
+and ignored with a warning otherwise. They don't need the controller, so the instruments can still be set by hand if it is down.
 
-At any point, if the instrument cannot take a measurement (the measurement is `None`) or set a setpoint (`go_to_setpoint` raises an exception, or the setpoint is outside the variable's range in `VARIABLE_RANGES`), the status is set to `error`. The instrument will nonetheless continue to try to take measurements and set setpoints, and if it succeeds, the status will be set back to `awaiting_experiment` or `running`, depending on whether an experiment is running or not.
+At any point, if the instrument cannot take a measurement (the measurement is `None`) or set a setpoint (`go_to_setpoint` raises an exception, or the setpoint is outside the variable's range in `VARIABLE_RANGES`), the status is set to `error`. The instrument will nonetheless continue to try to take measurements and set setpoints, and if it succeeds, the status will be set back to `awaiting_experiment`, `paused` or `running`, depending on whether an experiment is running (and paused) or not.
 
 The measurement and heartbeat ticks, and the watchdog, will continue to run indefinitely, unless an unexpected error occurs.
 Failing to publish a message (e.g. if the broker can't be reached) is not one: it is only logged, so the instrument keeps running, and can safe stop, while offline.
@@ -220,6 +229,7 @@ The status of an instrument can only be one of the following:
 - `initialising`: The instrument is being initialised, and is not yet ready to take measurements or set setpoints.
 - `awaiting_experiment`: The instrument is taking measurements and ready to set setpoints, but is waiting for an experiment to be started.
 - `running`: The instrument is taking measurements and setting setpoints as expected.
+- `paused`: The experiment is paused: the instrument holds its setpoints, but still accepts new ones.
 - `error`: The instrument is unable to take measurements and/or set setpoints.
 - `safe_stop`: The controller hasn't been heard from in time, so the instrument went to its safe stop setpoints (see [safe stop](#safe-stop)).
 
@@ -231,6 +241,7 @@ stateDiagram-v2
     state continue <<join>>
     state "awaiting_experiment" as waiting
     state "running" as running
+    state "paused" as paused
     state "error" as error
     state "safe_stop" as safe_stop
 
@@ -241,7 +252,12 @@ stateDiagram-v2
     waiting --> error: cannot measure or set setpoint
     running --> waiting: experiment stopped
     running --> error: cannot measure or set setpoint
+    running --> paused: experiment paused, or controller lost (with pause)
+    paused --> running: experiment resumed
+    paused --> waiting: experiment stopped
+    paused --> error: cannot measure or set setpoint
     error --> running: recovered, has experiment
+    error --> paused: recovered, has paused experiment
     error --> waiting: recovered, no experiment
 
     safe_stop --> continue: reset
@@ -261,6 +277,15 @@ Once armed, it listens to the controller's heartbeat (`controller/heartbeat`), a
 - The experiment id is cleared, and the status is set to `safe_stop`.
 - The error is printed, and published on `error/instrument` (with `code` `safe_stop`) if the broker can be reached.
 
+With `ON_EXPERIMENT_FAILURE` set to `pause`, during an experiment, the watchdog pauses the instrument instead, so someone has the chance to fix the problem:
+- The instrument holds its setpoints, and reports `paused` (or stays in `error` until it recovers, and then goes back to `paused`), as when the experiment is paused.
+- The pause is printed, and published on `error/instrument` (with `code` `controller_lost`) if the broker can be reached.
+- If the controller is still silent `PAUSE_TIMEOUT` + 10 seconds later, it safe stops. The extra 10 seconds let a controller that is still alive
+  (e.g. the instrument lost the network) stop the experiment itself once its own pause times out, which is clearer in the MQTT history.
+- If the controller comes back, the instrument stays paused, until the experiment is resumed (or stopped), so someone checks it first.
+
+Without an experiment there is nothing to pause, so it safe stops as with `stop`.
+
 If the instrument is not running an experiment, any heartbeat is valid. If it is running an experiment, the watchdog only counts a heartbeat from the controller as valid if it is for the same experiment. This way, if the controller restarts and loses the experiment, or if the experiment's end or stop was missed, the instrument will safe stop, instead of continuing to run an experiment that the controller doesn't know about.
 
 While in `safe_stop`, the instrument ignores everything (including setpoints, e.g. from a setpoint controller, and experiment starts or stops) except a reset (`controller/command/reset`), which the controller sends when it starts, or when asked from the UI.
@@ -273,6 +298,7 @@ The firmware subscribes to the following MQTT topics:
 - `controller/command/start`: To fetch the experiment id and start an experiment (move to `running` status).
 - `instruments/<instrument_name>/+/setpoint`: The desired setpoint for the variable identified by the wildcard.
   Setpoints are sent by the controller, or by a setpoint controller for actuators driven by another variable.
+- `ui/manual_control/instruments/<instrument_name>/+/setpoint`: Manual control setpoints from the UI, only set while paused.
 - `controller/event/end` and `controller/command/stop`: To end/stop the current experiment (move to `awaiting_experiment` status).
 - `instruments/<instrument>/<variable>/measurement`: Only in simulation mode, for each of the `EXTERNAL_ACTUATORS` and `SIMULATION_INPUTS`.
 

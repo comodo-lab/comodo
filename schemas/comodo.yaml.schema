@@ -54,6 +54,8 @@ classes:
       - max_missed_heartbeats
       - bad_state_tolerance
       - missed_setpoint_tolerance
+      - on_experiment_failure
+      - pause_timeout
     slot_usage:
       max_missed_heartbeats:
         required: true
@@ -143,6 +145,7 @@ classes:
       - K_DF
       - K_AW
       - MAX_RATE
+      - disable_on_pause
     slot_usage:
       external_sensor:
         required: true
@@ -215,6 +218,13 @@ slots:
   missed_setpoint_tolerance:
     range: float
 
+  # Required with pause, checked in utils/comodo_config.py
+  on_experiment_failure:
+    range: ExperimentFailureAction
+
+  pause_timeout:
+    range: float
+
   firmware:
     range: string
 
@@ -269,3 +279,13 @@ slots:
     range: float
   MAX_RATE:
     range: float
+  disable_on_pause:
+    range: boolean
+
+enums:
+  ExperimentFailureAction:
+    permissible_values:
+      stop:
+        description: Stop the experiment (the firmware watchdog safe stops).
+      pause:
+        description: Pause the experiment, until resumed or pause_timeout passes.

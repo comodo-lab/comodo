@@ -225,6 +225,33 @@ class TestIntegralControl:
             ), "Higher k_i should give larger integral term"
 
 
+class TestResetTime:
+
+    def test_next_step_is_not_integrated_over_the_gap(self):
+        pid = PID(k_i=1.0)
+        pid.step(measurement=40.0, setpoint=50.0, time=0)
+        pid.step(measurement=40.0, setpoint=50.0, time=1)
+        integral = pid.integral
+
+        pid.reset_time()
+        pid.step(measurement=40.0, setpoint=50.0, time=1000)
+
+        # Not 1.0 * 10 * 999
+        assert pid.integral == integral
+
+    def test_integrates_again_from_the_next_step(self):
+        pid = PID(k_i=1.0)
+        pid.step(measurement=40.0, setpoint=50.0, time=0)
+        pid.step(measurement=40.0, setpoint=50.0, time=1)
+        integral = pid.integral
+
+        pid.reset_time()
+        pid.step(measurement=40.0, setpoint=50.0, time=1000)
+        pid.step(measurement=40.0, setpoint=50.0, time=1001)
+
+        assert pid.integral == integral + 1.0 * 10 * 1
+
+
 class TestDerivativeControl:
 
     def test_can_handle_dt_zero(self):

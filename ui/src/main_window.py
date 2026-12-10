@@ -73,7 +73,9 @@ def get_experiment_designer(data=[], params=[]):
                     dashGridOptions={
                         "rowSelection": "multiple",
                         "suppressRowClickSelection": True,
+                        "domLayout": "autoHeight",
                     },
+                    style={"height": None},
                 )
             ]
         ),
@@ -89,7 +91,7 @@ def get_experiment_designer(data=[], params=[]):
                                     id=f"{component_id}-add",
                                     n_clicks=0,
                                     color="success",
-                                    className="me-1",
+                                    className="ms-1 me-1",
                                 ),
                             ],
                             className="d-grid gap-2",
@@ -108,7 +110,8 @@ def get_experiment_designer(data=[], params=[]):
                         ),
                     ]
                 )
-            ]
+            ],
+            className="mb-4",
         ),
     ]
 

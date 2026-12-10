@@ -174,7 +174,7 @@ That is, at the top level, the file is divided into two main sections: `global` 
 ### Global Settings
 Experiment global settings are defined in the `global` section of the `comodo.yaml` file.
 
-All of the settings below are required, and must be positive numbers:
+All of the settings below are required, and must be positive numbers, unless stated otherwise:
 - `heartbeat`:
   - `interval`: Time in seconds between heartbeat messages, for the controller, instruments and setpoint controllers.
 - `instrument_setup`:
@@ -184,6 +184,13 @@ All of the settings below are required, and must be positive numbers:
   - `max_missed_heartbeats`: Number of consecutive heartbeats an instrument may miss before it is considered unresponsive.
   - `bad_state_tolerance`: Number of consecutive controller heartbeats an instrument may report a bad state before the experiment errors.
   - `missed_setpoint_tolerance`: Number of experiment time steps (of the experiment's resolution) an instrument may take to reach its setpoint before the experiment errors.
+  - `on_experiment_failure` (optional): What to do when an experiment fails, `stop` (default) or `pause`.
+    With `stop`, the controller stops the experiment, and instruments safe stop if they lose the controller.
+    With `pause`, the controller pauses the experiment instead, to give someone the chance to fix it and resume it, for up to `pause_timeout`.
+    Instruments that lose the controller pause too, and only safe stop if it isn't back within `pause_timeout` + 10 seconds.
+    If the controller is back in time, it sees them paused and pauses the experiment, setpoint controllers included.
+  - `pause_timeout` (required with `pause`): Time in seconds a failure pause may last before the experiment is stopped.
+    A pause from the UI never times out.
 - `watchdog`: The watchdog checks that the controller is alive, by listening to its heartbeats.
   - `interval`: Expected time in seconds between controller heartbeats. The watchdog checks slightly more often than this.
   - `timeout`: Time in seconds without a controller heartbeat before the watchdog raises an error.
@@ -200,6 +207,8 @@ global:
     max_missed_heartbeats: 3
     bad_state_tolerance: 7
     missed_setpoint_tolerance: 7
+    on_experiment_failure: pause
+    pause_timeout: 600
   watchdog:
     timeout: 5
     interval: 1
@@ -294,8 +303,11 @@ A setpoint controller can have the following properties:
 - `K_AW`: [optional] The anti-windup gain. Defaults to 0 (disabled).
 - `K_DF`: [optional] The derivative filtering time constant. Defaults to 0 (disabled).
 - `MAX_RATE`: [optional] The maximum rate of change of the actuator's setpoint, in units per second. Defaults to unlimited (Null).
+- `disable_on_pause`: [optional] Whether the setpoint controller is deactivated when the experiment is paused.
+  If true, the actuator will hold its setpoint, which might make the driving variable drift away from its desired setpoint.
+  If false, the spc attempts to keep the driving variable at its desired setpoint, and the actuator will continue to receive setpoints from the spc.
 
-The PID gains can also be changed from the UI, while no experiment is running.
+The PID gains and `disable_on_pause` can also be changed from the UI, while no experiment is running.
 
 For example, to control the `mass_flow` actuator based on the readings of the `pressure` sensor:
 ```yaml
@@ -505,7 +517,10 @@ There is a fifth compose file, `compose/debug.yaml`, which can be used to deploy
 All components communicate through MQTT messages. Every message must match the [message schema](schemas/mqtt_schema.yaml), which the monitor checks.
 Telegraf subscribes to all topics and stores the messages in InfluxDB, which is where Grafana reads them from.
 The main topics are:
-- `ui/start`, `ui/stop`, `ui/reset`: The UI asks the controller to start or stop an experiment, or to reset the instruments and setpoint controllers.
+- `ui/start`, `ui/stop`, `ui/pause`, `ui/resume`, `ui/reset`: The UI asks the controller to start, stop, pause or resume an experiment, or to reset the instruments and setpoint controllers.
+- `ui/manual_control/instruments/<instrument>/<variable>/setpoint`: Setpoints set by hand from the UI, straight to the instruments and setpoint controllers,
+  which only act on them while the experiment is paused (so manual control doesn't depend on the controller).
+- `ui/manual_control/setpoint_controllers/<id>/pause` and `.../resume`: Pause or activate a setpoint controller while the experiment is paused.
 - `controller/command/...`, `controller/event/...`: The experiment life cycle, published by the controller (e.g. `controller/command/start`, `controller/event/end`).
   Instruments and setpoint controllers listen to these to start and stop, and to `controller/command/reset`, which the controller publishes when it starts (or when asked by the UI), to go back to their defaults.
 - `controller/heartbeat`: The controller's health and state, watched by the controller and firmware's watchdogs (to safely stop the system if the controller goes quiet), and shown in the UI.

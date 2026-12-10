@@ -20,6 +20,8 @@ DEFAULT_CONFIG = {
     "SIMULATION_INPUTS": {},
     "HEARTBEAT_INTERVAL": 1.0,
     "MAX_MISSED_HEARTBEATS": 3,
+    "ON_EXPERIMENT_FAILURE": "stop",
+    "PAUSE_TIMEOUT": None,
     "experiment": {"experiment_id": None},
 }
 
@@ -43,6 +45,10 @@ def load_config():
             if loaded is None:
                 loaded = {}
             config[key] = loaded
+        # Load optional numbers, unset if empty
+        elif value is None:
+            loaded = os.getenv(key, "")
+            config[key] = float(loaded) if loaded else None
         # Load anything else as the type of the default value
         else:
             config[key] = type(value)(os.getenv(key, value))

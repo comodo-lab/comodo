@@ -12,6 +12,9 @@ from collections import deque
 from utils.mqtt_clients import MQTTClient
 
 ERROR_TOPIC = "error/#"
+# Setpoints set by hand, on ui/manual_control/instruments/<instrument>/<variable>/setpoint,
+# and setpoint controllers paused or activated by hand, on ui/manual_control/setpoint_controllers/<id>/pause or /resume
+MANUAL_TOPIC = "ui/manual_control/#"
 # Lifecycle messages logged as events, with how to describe them from their payload
 EVENT_TOPICS = {
     "ui/start": lambda p: f"Experiment {p.get('temp_id')} requested.",
@@ -20,6 +23,12 @@ EVENT_TOPICS = {
     ),
     "controller/event/end": lambda p: (
         f"Experiment {p.get('experiment_id')} completed successfully."
+    ),
+    "controller/command/pause": lambda p: (
+        f"Experiment {p.get('experiment_id')} paused by the {p.get('source', 'unknown')}."
+    ),
+    "controller/command/resume": lambda p: (
+        f"Experiment {p.get('experiment_id')} resumed by the {p.get('source', 'unknown')}."
     ),
     "controller/command/stop": lambda p: (
         f"Stopping experiment {p.get('experiment_id')}."
@@ -51,7 +60,27 @@ def on_message(client, msg, obj):
     if not isinstance(payload, dict):
         payload = {"code": "unknown", "message": raw}
 
-    if msg.topic in EVENT_TOPICS:
+    if msg.topic.startswith("ui/manual_control/setpoint_controllers/"):
+        _, _, _, spc_id, command = msg.topic.split("/")
+        action = "paused" if command == "pause" else "activated"
+        entry = {
+            "type": "event",
+            "source": "ui",
+            "code": "ui/manual_control",
+            "message": (
+                f"Setpoint controller {spc_id} {action} by hand "
+                f"(experiment {payload.get('experiment_id')})."
+            ),
+        }
+    elif msg.topic.startswith("ui/manual_control/"):
+        variable = "/".join(msg.topic.split("/")[3:5])
+        entry = {
+            "type": "event",
+            "source": "ui",
+            "code": "ui/manual_control",
+            "message": f"Manual setpoint for {variable}: {payload.get('value')}.",
+        }
+    elif msg.topic in EVENT_TOPICS:
         entry = {
             "type": "event",
             "source": msg.topic.split("/", 1)[0],
@@ -89,5 +118,5 @@ def start(id, **mqtt_kwargs):
     """
     Subscribes to the errors published by any component and the lifecycle messages.
     """
-    topics = [ERROR_TOPIC, *EVENT_TOPICS]
+    topics = [ERROR_TOPIC, MANUAL_TOPIC, *EVENT_TOPICS]
     MQTTClient(id=id, callback=on_message, topics=topics, **mqtt_kwargs)

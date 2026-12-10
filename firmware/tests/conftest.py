@@ -39,6 +39,8 @@ def firmware_env():
         "SIMULATION_INPUTS": "null",
         "HEARTBEAT_INTERVAL": 1.0,
         "MAX_MISSED_HEARTBEATS": 3,
+        "ON_EXPERIMENT_FAILURE": "pause",
+        "PAUSE_TIMEOUT": "600",
     }
 
 
@@ -65,6 +67,12 @@ def mock_load_config(firmware_env):
         "SIMULATION_INPUTS": json.loads(firmware_env["SIMULATION_INPUTS"]) or {},
         "HEARTBEAT_INTERVAL": float(firmware_env["HEARTBEAT_INTERVAL"]),
         "MAX_MISSED_HEARTBEATS": int(firmware_env["MAX_MISSED_HEARTBEATS"]),
+        "ON_EXPERIMENT_FAILURE": firmware_env["ON_EXPERIMENT_FAILURE"],
+        "PAUSE_TIMEOUT": (
+            float(firmware_env["PAUSE_TIMEOUT"])
+            if firmware_env["PAUSE_TIMEOUT"]
+            else None
+        ),
         "experiment": {"experiment_id": None},
     }
     return config
@@ -126,6 +134,8 @@ def expected_config(firmware_env, experiment=None):
         "simulation_inputs": config["SIMULATION_INPUTS"],
         "heartbeat_interval": config["HEARTBEAT_INTERVAL"],
         "max_missed_heartbeats": config["MAX_MISSED_HEARTBEATS"],
+        "on_experiment_failure": config["ON_EXPERIMENT_FAILURE"],
+        "pause_timeout": config["PAUSE_TIMEOUT"],
         "experiment": experiment,
     }
     return printable_config
