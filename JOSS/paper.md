@@ -100,7 +100,7 @@ We make similarly deliberate choices in the underlying infrastructure.
 We adopt a containerised approach to deployment, prioritising portability, isolation and reproducibility across different computing environments.
 Communication between components is based on MQTT, an established messaging protocol widely used in Internet of Things applications.
 This provides a lightweight and decoupled communication mechanism, allowing components to operate independently.
-Importantly, it is open and transparent, which also facilitates integration with external systems, including broader Digital Twin infrastructures.
+Importantly, it is open and transparent, which also facilitates integration with external systems, including broader Digital Twin infrastructures [@digital_twin].
 
 Together, these choices aim to provide an accessible and lightweight infrastructure, that does not require users to develop extensive experiment control software.
 
