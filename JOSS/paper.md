@@ -211,7 +211,7 @@ Its first successful deployment was actually for a second experimental setup (UK
 The deployment not only proved that the stack could successfully control and automate the experimental process,
 it also demonstrated its effectiveness in connecting to a wider digital twin setup.
 
-Deployment on the DANTE project (NE/V018272/1) is currently under way, and development towards a miniaturised nuclear fusion experiment is underway (**XXXXXXXX**).
+Deployment on the DANTE project (NE/V018272/1) is currently under way, and development towards a miniaturised nuclear fusion experiment is underway (T-PJP102-24).
 
 # AI usage disclosure
 Generative AI assistance was used in different ways by the different developers.
@@ -225,7 +225,7 @@ Human authors reviewed, edited, and validated all AI-assisted outputs and made a
 The authors gratefully acknowledge support for this work from multiple sources, including
 the UKRI Natural Environment Research Council, through grant NE/V018272/1,
 UK Research and Innovation (UKRI) under grant number UKRI3713,
-the UK Atomic Energy Authority through the Fusion Industry Programme, UKRI through grants UKRI/MR/C0037 and **XXXXXXXX**,
+the UK Atomic Energy Authority, both through the Fusion Industry Programme (UKRI/MR/C0037) and the Fusion Opportunities in Skills, Training, Education, and Research (FOSTER) programme (T-PJP102-24),
 and the Research Software Engineering department of the University of Manchester.
 We would also like to thank William Smith, who worked hard to deploy this software in the GDPS laboratory.
 
