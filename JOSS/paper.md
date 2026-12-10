@@ -35,30 +35,18 @@ The stack handles the delivery of the experiment; controlling, monitoring and re
 Users interact with the experiment via a web interface;
 A central controller module performs orchestration and executes the experiment;
 Firmware modules running at the edge control individual instruments.
+The system also maintains a full record of all activity and data.
+This creates a detailed audit trail of experiments and allows detailed reconstruction.
 
-The components of **`comodo`** communicate with each other via MQTT messages, enabling distributed command and control, service monitoring and data exchange.
-All messages passing through the **`comodo`** network are recorded and timestamped.
-This creates a detailed audit trail of experiments and allows detailed reconstruction after the fact.
-
-The software stack is run and deployed using Docker Compose.
-This allows to maintain strict modularity and reliability, while ensuring it is accessible to the widest possible range of users.
-It also provides a versionable and repeatable setup process.
-
-Further automation using a central executable (`comodo.sh`) makes the whole deployment into only a few steps.
+The stack is deployed with Docker Compose, which provides a versionable and repeatable setup process.
+Further automation using a central executable (`comodo.sh`) reduces the whole deployment to only a few steps.
 
 # Statement of need
 
 Laboratory experiments remain the bedrock of scientific endeavour and discovery.
-Despite this noble status, the reality of experimental undertaking can be unglamorous and inefficient.
-Early career researchers often spend long hours running experiments.
-Data is not always collected, let alone preserved, or analysed.
-The collection of metadata and provenance is not consistent and not widely practised.
-
-Many experiments are run manually, often through manufacturer provided interfaces.
-When automation is implemented, it is often with scripts which cannot be reused.
-This tends to be time consuming, results in duplicate work, and is rarely thoroughly tested.
-
-What's more important, it removes scientists from their primary purpose.
+Despite this, data is not always collected, let alone preserved, or analysed.
+Many experiments are run manually, often through manufacturer provided interfaces, or automated with scripts which cannot be reused.
+This is time consuming, duplicates work, is rarely thoroughly tested, and removes scientists from their primary purpose.
 
 **`comodo`** proposes a generalised framework for automating the running of laboratory experiments, using modern technologies and architectures.
 It is designed to be easy to set up, easy to apply and easy to use.
@@ -77,7 +65,6 @@ These approaches address important individual aspects, but do not necessarily pr
 Such infrastructure must bring together hardware integration, experiment configuration, execution and coordination, data acquisition, user interaction and operational monitoring.
 
 A number of frameworks providing this more comprehensive functionality predate **`comodo`**.
-Each adopts a different architectural approach and makes different trade-offs between flexibility, complexity and ease of use.
 For example, EPICS [@epics] provides very flexible and comprehensive infrastructure,
 but with high configuration overhead for smaller labs.
 Bluesky [@bluesky] and Qudi-Core [@qudi] offer programmatic control and modular approaches,
@@ -86,23 +73,12 @@ PLACE [@place] offers a browser interface for configuring and executing experime
 but has had little recent development activity and limited documentation, making it less accessible.
 
 
-All of the above existing frameworks already provide complete, powerful tools for experiment control.
-Each of them make architectural choices that reflect their design goals and target use cases.
-These choices involve trade-offs between configurability, programming effort, deployment complexity and operational monitoring.
-
-We believe there is room for an alternative approach that places a different emphasis on these trade-offs.
+Each of the above makes trade-offs between flexibility, programming effort, deployment complexity and ease of use.
+We believe there is room for an alternative approach that places a different emphasis on them.
 
 With **`comodo`**, we take an opinionated stance in regards to experiment control.
 Rather than providing a general-purpose programming environment for defining experimental procedures, we reduce experiment descriptions to timelines of setpoints.
-This limits the range of experiments that can be described, but significantly simplifies configuration and execution for a broad class of experiments.
-
-We make similarly deliberate choices in the underlying infrastructure.
-We adopt a containerised approach to deployment, prioritising portability, isolation and reproducibility across different computing environments.
-Communication between components is based on MQTT, an established messaging protocol widely used in Internet of Things applications.
-This provides a lightweight and decoupled communication mechanism, allowing components to operate independently.
-Importantly, it is open and transparent, which also facilitates integration with external systems, including broader Digital Twin infrastructures [@digital_twin].
-
-Together, these choices aim to provide an accessible and lightweight infrastructure, that does not require users to develop extensive experiment control software.
+Together with similarly deliberate infrastructure choices, explained in the Software design section, it aims to provide an accessible and lightweight infrastructure, that does not require users to develop extensive experiment control software.
 
 
 # Software design
@@ -110,57 +86,39 @@ Together, these choices aim to provide an accessible and lightweight infrastruct
 The word **`comodo`** literally translates from spanish to "comfortable".
 Trying to be true to the word, the stack is designed to be simple, modular, extensible, transparent, robust and easy to deploy.
 
-An experiment automated with **`comodo`** will usually consist of the following components:
+An experiment automated with **`comodo`** consists of: a central configuration file, firmware for each instrument, a controller,
+a web user interface and dashboard, an MQTT broker and a database.
+Despite all the different components, experiment owners should only need to interact with the configuration file, and people running the experiment should only need to interact with the user interface.
 
-- A central configuration file, which defines the experiment.
-- A series of instruments that interface with the physical world, collecting data and/or executing the actual experiment.
-- A controller, which is responsible for orchestrating experiments.
-- A graphical user interface, which allows users to configure and control experiments through a web app,
-  as well as monitoring the experiment's progress and data through a dashboard.
-- An MQTT broker, handling communication between the different components.
-- A database for storing all the data generated by the experiments.
-
-The different components are glued together using four Docker compose files.
-These files define and configure all the services required to run Comodo.
-Each of these can be run independently, allowing for flexible deployment options.
+The different components are glued together using four Docker compose files, which can be run independently ([documentation](https://github.com/comodo-lab/comodo#what-is-comodo)).
 
 ## Configuration, flexibility and extensibility
 
-The stack is configured with a central configuration file which sets up the full runtime environment.
-This file uses `yaml` syntax and is intended to be set up by the owner of an experiment.
+A central `yaml` configuration file, set up by the owner, defines the instruments that are part of the experiment.
+Each *instrument* runs a generic, well-tested firmware module, to which the specific instrument functionality is added as a plug-in.
 
-The central configuration file controls where firmware should be deployed and what instrument it should target.
-Each *instrument* instance is a generic firmware module, to which the specific instrument functionality is added through the use of a plug-in architecture.
-This means that adding a new instrument is reduced completely to writing methods to read and return measurements or set setpoints which arrive from the controller.
-
-Not only does this simplify the process of adding new instruments, but it also makes the system more robust.
-The core instrument functionality is maintained in a single, well-tested codebase, and only specialisation is running on top.
+Adding a new instrument is then reduced to writing methods to read measurements and apply setpoints
+([documentation](https://github.com/comodo-lab/comodo/blob/main/firmware/README.md#instrument-modules)).
 
 ## Decentralisation and modularity
 
 **`comodo`** is designed as a decentralised stack of smaller software components.
-Each component performs a specific task, and they exist in the form of docker containers.
-This includes the experiment controller, instrument drivers, communication broker, data storage and user interface.
-Because of this, the code is inherently modular, portable, scalable, and easy to deploy.
-It also makes the system able to conform to any network or deployment topology that may be required by the specifics of a deployment scenario.
-Moreover, each component is robust to failures of other components.
-Finally, it allows for the use of off-the-shelf components, and makes switching of each module easy.
+Each component performs a specific task in its own Docker container.
+This makes the code modular and portable, and lets the system conform to any network or deployment topology.
+It also makes each component robust to failures of the others, and allows off-the-shelf components to be used and swapped easily.
 
 Each software module in **`comodo`** is conceived as a state machine, keeping it's own internal account of it's state and what actions it can and cannot undertake.
 Each module's state is streamed out and other components may react to it.
 
 ## Transparency and openness
 
-Communication between the elements that make up the **`comodo`** stack is via MQTT messages; small text messages relayed by a central broker.
-The messages may contain commands, status reports, telemetry data or error messages.
-This enables centralised monitoring and logging, so all messages can be checked for correctness and stored for later recall.
-This again introduces robustness to the experiment control, and facilitates debugging and analysis.
-
-It also decouples individual components, allowing them to operate independently.
-This further aids in making the system extensible, and it makes it easier to replace one component with another, adding flexibility.
+Communication between the elements that make up the **`comodo`** stack is via MQTT, an established messaging protocol widely used in Internet of Things applications.
+Small text messages, containing commands, status reports, telemetry or errors, are relayed by a central broker ([documentation](https://github.com/comodo-lab/comodo#mqtt-topics)).
+This enables centralised monitoring and logging, so all messages can be checked for correctness and stored for later recall, which facilitates debugging and analysis.
+It also decouples the components, so they operate independently, and can be replaced or extended.
 
 Additionally, other actors from the research group can tap into the communications, and start analysing the data, without interfering in the experiment execution.
-This makes the setup inherently available to more complete Digital Twinning implementations.
+This makes the setup inherently available to more complete Digital Twinning implementations [@digital_twin].
 
 ## Simplicity: Experiment definition and control
 
@@ -171,20 +129,13 @@ If an experiment can be described as a list of time steps, with the desired valu
 In the user interface, this is visualised as a table, with specified instruments as the columns and time steps as the rows.
 For day to day users, running an experiment is simplified to editing this table, and starting the automated control.
 
-Further configuration is available for monitoring purposes.
-For example, a tolerance beyond which a variable is considered out of specification.
-This allows early problem detection during experiment execution, and enables proactive measures to be taken.
-
 ### Indirect control
 
-It is important to note that **`comodo`** is also equipped to help in controlling variables *indirectly*.
+Often, the variable that needs to be controlled is not directly acted on.
+For example, pressure in a tank, controlled by opening or closing a valve.
+**`comodo`** handles this with *setpoint controllers*, which implement Proportional-Integral-Derivative (PID) control loops ([documentation](https://github.com/comodo-lab/comodo/blob/main/setpoint_controller/README.md)).
 
-It is fairly common to find that the variable that needs to be controlled is not directly acted on, but can be influenced through other means.
-For example, the pressure in a tank can be controlled by opening or closing a valve.
-
-These abstractions are handled in **`comodo`** by *"setpoint controllers"*, which implement Proportional-Integral-Derivative (PID) control loops.
-For the end user, it means that the experiment definition table presents "pressure" as a *controllable* variable.
-The stack handles the complexity of the control, and adjusts the valve position to achieve the desired pressure.
+For the end user, "pressure" appears as a *controllable* variable in the experiment table, and the stack adjusts the valve to achieve it.
 
 ### Walkthrough
 
@@ -198,7 +149,7 @@ This section provides a walkthrough of the **`comodo`** user interface, which is
 
 ![The data monitor (a) and event log (b) provide real-time information about the experiment.](images/fig4.png)
 
-To try it yourself, the [repository readme](README.md/#where-to-start) contains instructions on how to run an example setup with simulated instruments.
+To try it yourself, the [repository readme](https://github.com/comodo-lab/comodo#where-to-start) contains instructions on how to run an example setup with simulated instruments.
 
 # Research Impact
 
