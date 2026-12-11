@@ -41,6 +41,16 @@ Contributions to documentation as well as code are welcome, via the above proces
 The general **comodo** documentation is in the [README](README.md) file.
 Additionally, each component has its own README file in its directory.
 
+## Sharing your deployment
+
+If you are using **comodo** to run an experiment, we would love to hear about it!
+Known deployments are listed in [DEPLOYMENTS.md](DEPLOYMENTS/DEPLOYMENTS.md).
+If you are happy for us to list your experiment, please either:
+- Raise an Issue on the [backlog](https://github.com/comodo-lab/comodo/issues) with the details of your deployment, and we will add it for you.
+- Submit a Pull Request **to the _dev_ branch** adding your deployment to [DEPLOYMENTS.md](DEPLOYMENTS/DEPLOYMENTS.md), following the template in that file.
+
+Please include as much of the information requested in the template as you can, but only share what you have permission to make public.
+
 ## Asking questions
 
 If you want to ask questions about **comodo** please use the Discussions tab on the repo.
