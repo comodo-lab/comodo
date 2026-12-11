@@ -10,7 +10,7 @@ Are you using **`comodo`** in your own experiment? [Share your deployment with u
 - [Deployments](#deployments)
   - [GDPS](#gdps)
   - [DANTE](#dante)
-  - [MiniMak](#minimak)
+  - [Minimak](#minimak)
 
 <!-- Template
 Please use this template to add a new deployment to the list.
@@ -122,27 +122,38 @@ Nonetheless, **comodo** has been deployed in the lab and testing and commissioni
 
 UKRI Natural Environment Research Council for funding support of this work (NE/V018272/1).
 
-## MiniMak
+## Minimak
 
 ### Overview
 
-Name, date, summary
+Minimak is a miniaturised nuclear fusion experiment, supported by the UK Atomic Energy Authority's FOSTER programme. The experiment aims to act as a testbed for developing skills in the student community and act as a proving ground for Digital Twin technologies being developed at the University of Manchester.
 
-**Roadmap:** Planned -> Evaluated -> In development -> Deploying -> Commissioned
+**Roadmap:** **Planned -> Evaluated -> In development** -> Deploying -> Commissioned
 
 ### Experimental setup
 
+The Minimak consists of a pressured chamber, filled with atmospheric gas. When enabled, a voltage probe causes the pressurised gas to decompose into plasma, toroidal and poloidal field (TF / PF) magnets then constrain the plasma into the shape of a torus.
+
+A pump is electronically controlled to set the level of vacuum in the experiment chamber and computer controlled power supplies control the strength of the TF and PF magnets via voltage. Voltage is sourced on the voltage probe to cause plasma breakdown. Currently experiment mointoring is visual only, but is expected UV spectroscopy and possibly a langmuir probe will be added to extract plasma properties.
 
 ### Role of **`comodo`**
 
+**comodo** is planned to be the control system and data gathering platform for this experiment. The developers of **comodo** have received the source code for the current control system on which to base the **comodo** firmware, which under development.
 
 ### Firmware used
 
+Not yet developed
 
 ### Results
 
+Yet to be obtained
 
 ### Media
 
+<img width="740" height="504" alt="image" src="https://github.com/user-attachments/assets/7b6aef83-7239-49f9-bac3-f0de1c00bab4" />
+
+Minimak chamber assembled at the manufacturer 
 
 ### Funding
+
+ Fusion Opportunities in Skills, Training, Education, and Research (FOSTER) programme (T-PJP102-24)
