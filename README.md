@@ -6,6 +6,7 @@ This repo contains everything you need to get started using Comodo for automatin
 
 - [Comodo](#comodo)
   - [What is Comodo?](#what-is-comodo)
+    - [Known deployments](#known-deployments)
   - [Where to start?](#where-to-start)
     - [Deploy the example stack](#deploy-the-example-stack)
     - [Run an experiment](#run-an-experiment)
@@ -49,6 +50,9 @@ The stack consists of:
 
 The different components are glued together using four compose files, which define and configure all the services required to run Comodo.
 Each of these compose files can be run independently, allowing for flexible deployment options.
+
+### Known deployments
+See our portfolio of [known deployments](DEPLOYMENTS/DEPLOYMENTS.md) for a list of experiments, their status, and the role **comodo** plays in each.
 
 ## Where to start?
 
@@ -590,6 +594,7 @@ which works as a commissioning test of a distributed deployment before deploying
 ### Repository structure
 - `comodo.sh`: Deploys the stacks, or brings them down (see [automatic deployment](#automatic-deployment)).
 - `comodo.yaml`: The [central configuration file](#central-configuration-file).
+- [`DEPLOYMENTS/`](DEPLOYMENTS/DEPLOYMENTS.md): The [known deployments](#known-deployments) of **comodo**.
 - `compose/`: The compose files for each stack (see [manual deployment](#manual-deployment)), and the `.env` file,
   with its template `env.template` (see [environment variables](#environment-variables)).
 - Components, each with its own `Dockerfile`, tests, and a `compose.yaml` to [run its tests](#testing-a-component):

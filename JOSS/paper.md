@@ -164,6 +164,8 @@ it also demonstrated its effectiveness in connecting to a wider digital twin set
 
 Deployment on the DANTE project (NE/V018272/1) is currently under way, and development towards a miniaturised nuclear fusion experiment is underway (T-PJP102-24).
 
+A portfolio of known deployments is maintained in the repository ([deployments](https://github.com/comodo-lab/comodo/blob/main/DEPLOYMENTS/DEPLOYMENTS.md)).
+
 # AI usage disclosure
 Generative AI assistance was used in different ways by the different developers.
 Individual model names and versions were not recorded.
