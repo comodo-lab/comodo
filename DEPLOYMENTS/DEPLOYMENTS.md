@@ -22,7 +22,7 @@ Name, date, summary
 ### Experimental setup
 Explain which instruments are used, how they are connected, and what is being measured.
 ### Role of **`comodo`**
-What is comodo's role in the deployment? Is it used for data acquisition, control, or both? How does it interact with other components of the setup?
+What is **comodo**'s role in the deployment? Is it used for data acquisition, control, or both? How does it interact with other components of the setup?
 ### Firmware used
 Which firmware modules were used and or developed for this experiment?
 ### Results
@@ -38,7 +38,7 @@ Acknowledge any funding sources that supported the deployment, including grant n
 
 ### Overview
 
-As part of the [LIBRTI](https://www.ukaea.org/work/librti/) project, a deployment of Comodo was undertaken on the Gas-Driven Permeation System (GDPS) experiment at the University of Manchester. The experiment aims to determine the permeability of various fusion related materials by relevant gasses.
+As part of the [LIBRTI](https://www.ukaea.org/work/librti/) project, a deployment of **comodo** was undertaken on the Gas-Driven Permeation System (GDPS) experiment at the University of Manchester. The experiment aims to determine the permeability of various fusion related materials by relevant gasses.
 
 **Roadmap:** **Planned -> Evaluated -> In development -> Deploying** -> Commissioned
 
@@ -50,9 +50,9 @@ Upstream, flow meters and valves are used to control the gas mixture and to achi
 
 ### Role of **`comodo`**
 
-Prior to the introduction of Comodo, the GDPS was being controlled using a mixture of manufacturer produced interfaces, manufacturer produced labview components, custom labview components. Control was largely manual, with experimentalists continuously adjusting e.g. flow rates through a UI and furnace temperatures using the instrument's front panel.
+Prior to the introduction of **comodo**, the GDPS was being controlled using a mixture of manufacturer produced interfaces, manufacturer produced labview components, custom labview components. Control was largely manual, with experimentalists continuously adjusting e.g. flow rates through a UI and furnace temperatures using the instrument's front panel.
 
-Comodo was used to replace the mixture of interfaces with a single application and the opportunity was taken to automate previously manually controlled elements of the experiment.
+**comodo** was used to replace the mixture of interfaces with a single application and the opportunity was taken to automate previously manually controlled elements of the experiment.
 
 ### Firmware used
 
@@ -63,7 +63,7 @@ Comodo was used to replace the mixture of interfaces with a single application a
 
 ### Results
 
-Results enabled by Comodo were presented at the [eighteenth international conference on civil, structural and environmental engineering computing](https://www.ctresources.info/ccc/pub.html?f=v10cc25), with an [accompanying paper](https://www.ctresources.info/ccc/download/ccc.10542.pdf) highlighting the role of Comodo, including its use in a Digital Twin Stack.
+Results enabled by **comodo** were presented at the [eighteenth international conference on civil, structural and environmental engineering computing](https://www.ctresources.info/ccc/pub.html?f=v10cc25), with an [accompanying paper](https://www.ctresources.info/ccc/download/ccc.10542.pdf) highlighting the role of **comodo**, including its use in a Digital Twin Stack.
 
 ### Media
 
@@ -71,10 +71,10 @@ Results enabled by Comodo were presented at the [eighteenth international confer
 GDPS system (left), sample chamber and sample holder Illustration (right)
 
 <img width="1023" height="616" alt="foo_307" src="https://github.com/user-attachments/assets/2081fc92-7413-4c0e-8d5c-ed48320f4dc5" />
-Network topology of Digital Twin stack, including Comodo
+Network topology of Digital Twin stack, including **comodo**
 
 <img width="871" height="557" alt="foo_308" src="https://github.com/user-attachments/assets/1dd85d26-5ac7-4e91-be07-80ebba209026" />
-Screengrab of (deprecated) Comodo web UI running an experiment
+Screengrab of (deprecated) **comodo** web UI running an experiment
 
 ### Funding
 
@@ -84,27 +84,43 @@ The authors gratefully acknowledge support for this work from multiple sources i
 
 ### Overview
 
-Name, date, summary
+DANTE is an experiment which uses a high pressure hydraulic ram and heating elements to simulate geological activity. Samples of prepared rock are placed in a chamber and subjected to pressure from a powerful hydraulic ram.
 
-**Roadmap:** Planned -> Evaluated -> In development -> Deploying -> Commissioned
+> The measurement of deformation and physical property measurement of Earth forming minerals at high pressure and temperature is critical to understanding the Earth’s deep interior as well as the discovery and characterisation of novel materials. The proposed apparatus will “substantially  improve research capability beyond what currently exists opening up significant new scientific opportunities”
+
+**Roadmap:** **Planned -> Evaluated -> In development -> Deploying** -> Commissioned
 
 ### Experimental setup
 
+The DANTE experiment consists of a frame in which a hydraulic ram is situated, the ram presses upon a sample mounted in a chamber containing heating elements. Samples 
+
+The pressure of the hydraulic system is monitored and used as the feedback loop for controlling electronically controlled valves to modulate the experiment pressure. Heating is applied and movement of the sample is monitored using acoustic sensors.
 
 ### Role of **`comodo`**
 
+The previous iteration of this experiment was completely manually controlled, with experimental manually entering all setpoints from the machine's front panel. Data recording was also manual. 
+
+**comodo** was created to allow the automation of this experiment and control each of the instruments which make it up. Further **comodo** is responsible for gathering all the experimental data and storing it for later analysis.
 
 ### Firmware used
 
+- Current and voltage monitors - [Raspberry PI ADC Hat](https://github.com/comodo-lab/comodo/blob/dev/firmware/src/instruments/adafruit/ads1115.py])
+- Pressure monitors - [ESI HP1410B](https://github.com/comodo-lab/comodo/blob/dev/firmware/src/instruments/esi/hp1410b.py)
+- Heater controller - [Eurotherm 3204](https://github.com/comodo-lab/comodo/blob/dev/firmware/src/instruments/eurotherm/3204.py)
+- Motor valve controller - In house development, not yet implemented
 
 ### Results
 
+The DANTE experiment is still under development with the mechanical platform only being delivered late in 2026 and with the apparatus for the motor valve controllers yet to be assembled. 
+
+Nonetheless, **comodo** has been deployed in the lab and testing and commissioning is underway for the available components. It is possible that **comodo** will be used in a pure data gathering mode on the previous iteration of the experiment.
 
 ### Media
 
 
 ### Funding
 
+UKRI Natural Environment Research Council for funding support of this work (NE/V018272/1).
 
 ## MiniMak
 
