@@ -17,7 +17,7 @@ authors:
     equal-contrib: true
     affiliation: '1'
 affiliations:
- - name: University of Manchester
+ - name: The University of Manchester, United Kingdom
    index: 1
    ror: 027m9bs27
 date: 23 November 2026
