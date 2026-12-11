@@ -160,7 +160,7 @@ The stack was developed and grew in features and complexity to accommodate vario
 
 Its first successful deployment was actually for a second experimental setup (UKRI/MR/C0037).
 The deployment not only proved that the stack could successfully control and automate the experimental process,
-it also demonstrated its effectiveness in connecting to a wider digital twin setup.
+it also demonstrated its effectiveness in connecting to a wider digital twin setup [@librti_digital_twin].
 
 Deployment on the DANTE project (NE/V018272/1) is currently under way, and development towards a miniaturised nuclear fusion experiment is underway (T-PJP102-24).
 
