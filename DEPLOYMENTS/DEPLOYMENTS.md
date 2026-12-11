@@ -128,7 +128,7 @@ UKRI Natural Environment Research Council for funding support of this work (NE/V
 
 Minimak is a miniaturised nuclear fusion experiment, supported by the UK Atomic Energy Authority's FOSTER programme. The experiment aims to act as a testbed for developing skills in the student community and act as a proving ground for Digital Twin technologies being developed at the University of Manchester.
 
-**Roadmap:** **Planned** -> Evaluated -> In development -> Deploying -> Commissioned
+**Roadmap:** **Planned -> Evaluated -> In development** -> Deploying -> Commissioned
 
 ### Experimental setup
 
@@ -138,7 +138,7 @@ A pump is electronically controlled to set the level of vacuum in the experiment
 
 ### Role of **`comodo`**
 
-**comodo** is planned to be the control system and data gathering platform for this experiment. The developers of **comodo** have received the source code for the current control system on which to base the **comodo** firmware, which is yet to be developed.
+**comodo** is planned to be the control system and data gathering platform for this experiment. The developers of **comodo** have received the source code for the current control system on which to base the **comodo** firmware, which under development.
 
 ### Firmware used
 
