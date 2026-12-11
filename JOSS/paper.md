@@ -98,7 +98,7 @@ A central `yaml` configuration file, set up by the owner, defines the instrument
 Each *instrument* runs a generic, well-tested firmware module, to which the specific instrument functionality is added as a plug-in.
 
 Adding a new instrument is then reduced to writing methods to read measurements and apply setpoints
-([documentation](https://github.com/comodo-lab/comodo/blob/main/firmware/README.md#instrument-modules)).
+([documentation](https://github.com/comodo-lab/comodo/blob/dev/firmware/README.md#instrument-modules)).
 
 ## Decentralisation and modularity
 
@@ -133,7 +133,7 @@ For day to day users, running an experiment is simplified to editing this table,
 
 Often, the variable that needs to be controlled is not directly acted on.
 For example, pressure in a tank, controlled by opening or closing a valve.
-**`comodo`** handles this with *setpoint controllers*, which implement Proportional-Integral-Derivative (PID) control loops ([documentation](https://github.com/comodo-lab/comodo/blob/main/setpoint_controller/README.md)).
+**`comodo`** handles this with *setpoint controllers*, which implement Proportional-Integral-Derivative (PID) control loops ([documentation](https://github.com/comodo-lab/comodo/blob/dev/setpoint_controller/README.md)).
 
 For the end user, "pressure" appears as a *controllable* variable in the experiment table, and the stack adjusts the valve to achieve it.
 
@@ -164,7 +164,7 @@ it also demonstrated its effectiveness in connecting to a wider digital twin set
 
 Deployment on the DANTE project (NE/V018272/1) is currently under way, and development towards a miniaturised nuclear fusion experiment is underway (T-PJP102-24).
 
-A portfolio of known deployments is maintained in the repository ([deployments](https://github.com/comodo-lab/comodo/blob/main/DEPLOYMENTS/DEPLOYMENTS.md)).
+A portfolio of known deployments is maintained in the repository ([deployments](https://github.com/comodo-lab/comodo/blob/dev/DEPLOYMENTS/DEPLOYMENTS.md)).
 
 # AI usage disclosure
 Generative AI assistance was used in different ways by the different developers.
