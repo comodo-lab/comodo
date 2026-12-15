@@ -68,12 +68,15 @@ Results enabled by **comodo** were presented at the [eighteenth international co
 ### Media
 
 <img width="995" height="318" alt="foo_306" src="https://github.com/user-attachments/assets/b2839042-e458-4c73-8d6d-47c950ec4b71" />
+
 GDPS system (left), sample chamber and sample holder Illustration (right)
 
 <img width="1023" height="616" alt="foo_307" src="https://github.com/user-attachments/assets/2081fc92-7413-4c0e-8d5c-ed48320f4dc5" />
+
 Network topology of Digital Twin stack, including **comodo**
 
 <img width="871" height="557" alt="foo_308" src="https://github.com/user-attachments/assets/1dd85d26-5ac7-4e91-be07-80ebba209026" />
+
 Screengrab of (deprecated) **comodo** web UI running an experiment
 
 ### Funding
@@ -117,6 +120,13 @@ Nonetheless, **comodo** has been deployed in the lab and testing and commissioni
 
 ### Media
 
+<img width="600" height="800" alt="image" src="https://github.com/user-attachments/assets/bb607dd3-94be-462f-ba5e-24804a9789ec" />
+
+DANTE Hydraulic Press
+
+<img width="2048" height="1536" alt="image" src="https://github.com/user-attachments/assets/9e3a882d-a8fe-4bd2-8d35-e60130926a98" />
+
+Control electronics for DANTE heating
 
 ### Funding
 
